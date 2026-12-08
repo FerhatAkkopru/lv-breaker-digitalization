@@ -1,0 +1,30 @@
+# --- Secret Info ---
+.env
+.env.local
+
+# --- Secret Data ---
+data/
+*.jpg
+*.jpeg
+*.png
+*.pdf
+*.xlsx
+*.zip
+!docs/**/*.png
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Node ---
+node_modules/
+dist/
+
+# --- IDE ---
+.vscode/
+.idea/
+.DS_Store
