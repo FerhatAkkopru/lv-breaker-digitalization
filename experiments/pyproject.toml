@@ -1,0 +1,9 @@
+[project]
+name = "experiments"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = [
+    "paddleocr>=3.8.0",
+    "paddlepaddle>=3.3.1",
+]
