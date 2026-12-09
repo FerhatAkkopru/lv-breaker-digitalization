@@ -8,6 +8,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo
 from app.core.domain.errors import (
     DeviceAlreadyApproved,
+    DeviceNotFound,
     DeviceNotReviewed,
     DuplicatePanel,
     InvalidOrderNumber,
@@ -15,6 +16,7 @@ from app.core.domain.errors import (
     PanelHasDevices,
     PanelMarkedEmpty,
     PanelNotFound,
+    UnknownField,
 )
 from app.core.domain.fields import Reading, Source
 
@@ -97,6 +99,11 @@ def test_reopened_device_can_be_changed_and_must_be_approved_again():
     assert device.approved_by is None
 
 
+def test_unknown_field_raises():
+    with pytest.raises(UnknownField):
+        breaker().confirm_field("serial_no", "123", "tester")
+
+
 # --- panel ----------------------------------------------------------------
 
 
@@ -172,3 +179,16 @@ def test_order_is_ready_for_report_when_every_panel_is_complete():
 
     device.approve("tester")
     assert order.is_ready_for_report
+
+
+def test_device_is_found_in_any_panel():
+    order = Order("1234567890")
+    device = breaker()
+    order.add_panel(1)
+    order.add_panel(2).add_device(device)
+    assert order.device(device.id) is device
+
+
+def test_unknown_device_raises():
+    with pytest.raises(DeviceNotFound):
+        Order("1234567890").device(uuid4())

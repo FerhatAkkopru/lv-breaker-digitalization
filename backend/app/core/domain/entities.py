@@ -13,6 +13,7 @@ from app.core.domain import formats
 from app.core.domain.device_types import DEVICE_TYPES, DeviceType, DeviceTypeSpec
 from app.core.domain.errors import (
     DeviceAlreadyApproved,
+    DeviceNotFound,
     DeviceNotReviewed,
     DuplicatePanel,
     InvalidOrderNumber,
@@ -20,6 +21,7 @@ from app.core.domain.errors import (
     PanelHasDevices,
     PanelMarkedEmpty,
     PanelNotFound,
+    UnknownField,
 )
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Field, FieldStatus, Reading
 
@@ -53,6 +55,10 @@ class Device:
         return DEVICE_TYPES[self.device_type]
 
     @property
+    def is_approved(self) -> bool:
+        return self.status is DeviceStatus.APPROVED
+
+    @property
     def fields_needing_review(self) -> list[str]:
         return [name for name, f in self.fields.items() if f.status is FieldStatus.NEEDS_REVIEW]
 
@@ -64,13 +70,13 @@ class Device:
         self, field_name: str, reading: Reading, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD
     ) -> None:
         self._ensure_draft()
-        self.fields[field_name].add_reading(reading, threshold=threshold)
+        self._field(field_name).add_reading(reading, threshold=threshold)
 
     def confirm_field(
         self, field_name: str, value: str | None, user: str, *, accept_invalid_format: bool = False
     ) -> None:
         self._ensure_draft()
-        self.fields[field_name].confirm(value, user, accept_invalid_format=accept_invalid_format)
+        self._field(field_name).confirm(value, user, accept_invalid_format=accept_invalid_format)
 
     def approve(self, user: str) -> None:
         self._ensure_draft()
@@ -84,8 +90,14 @@ class Device:
         self.status = DeviceStatus.DRAFT
         self.approved_by = None
 
+    def _field(self, name: str) -> Field:
+        try:
+            return self.fields[name]
+        except KeyError:
+            raise UnknownField(name) from None
+
     def _ensure_draft(self) -> None:
-        if self.status is DeviceStatus.APPROVED:
+        if self.is_approved:
             raise DeviceAlreadyApproved()
 
 
@@ -103,7 +115,7 @@ class Panel:
     def is_complete(self) -> bool:
         if self.no_devices:
             return True
-        return bool(self.devices) and all(d.status is DeviceStatus.APPROVED for d in self.devices)
+        return bool(self.devices) and all(d.is_approved for d in self.devices)
 
     def add_device(self, device: Device) -> None:
         if self.no_devices:
@@ -144,6 +156,13 @@ class Order:
         panel = Panel(number)
         self.panels[number] = panel
         return panel
+
+    def device(self, device_id: UUID) -> Device:
+        for panel in self.panels.values():
+            for device in panel.devices:
+                if device.id == device_id:
+                    return device
+        raise DeviceNotFound(device_id)
 
     def panel(self, number: int) -> Panel:
         try:

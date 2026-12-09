@@ -63,3 +63,27 @@ class DeviceNotReviewed(DomainError):
 class DeviceAlreadyApproved(DomainError):
     def __init__(self):
         super().__init__("the device is approved; reopen it before changing it")
+
+
+class UnknownField(DomainError):
+    def __init__(self, field: str):
+        super().__init__(f"this device has no field named {field!r}")
+        self.field = field
+
+
+class OrderNotFound(DomainError):
+    def __init__(self, order_no: str):
+        super().__init__(f"order {order_no} does not exist")
+        self.order_no = order_no
+
+
+class OrderAlreadyExists(DomainError):
+    def __init__(self, order_no: str):
+        super().__init__(f"order {order_no} already exists")
+        self.order_no = order_no
+
+
+class DeviceNotFound(DomainError):
+    def __init__(self, device_id: object):
+        super().__init__(f"device {device_id} does not exist in this order")
+        self.device_id = device_id
