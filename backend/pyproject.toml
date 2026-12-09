@@ -3,7 +3,11 @@ name = "lv-backend"
 version = "0.1.0"
 description = "Backend for LV breaker digitalization"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
+    "sqlalchemy>=2.1.10",
+]
 
 [dependency-groups]
 dev = [

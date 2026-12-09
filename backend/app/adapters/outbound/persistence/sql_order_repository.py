@@ -1,0 +1,177 @@
+"""OrderRepository on PostgreSQL with SQLAlchemy Core.
+
+An order is saved as a whole: inside one transaction its panels are deleted (devices,
+photos and fields go with them through ON DELETE CASCADE) and written again. An order
+holds at most a few dozen devices, so this is simple and fast enough, and the database
+never ends up with half of an order.
+
+Two people editing the same order: the order row has a version. Saving locks the row,
+checks that the version is still the one that was loaded and increases it. If someone
+else saved in between, ConcurrentModification is raised instead of silently overwriting.
+"""
+
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Connection, Engine, delete, func, insert, select, update
+
+from app.adapters.outbound.persistence.tables import devices, fields, orders, panels, photos
+from app.core.domain.device_types import DeviceType
+from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo
+from app.core.domain.errors import ConcurrentModification
+from app.core.domain.fields import Field, FieldStatus, Reading, Source
+
+
+class SqlOrderRepository:
+    def __init__(self, engine: Engine):
+        self._engine = engine
+
+    # --- load -------------------------------------------------------------
+
+    def get(self, order_no: str) -> Order | None:
+        with self._engine.connect() as conn:
+            row = conn.execute(select(orders).where(orders.c.order_no == order_no)).one_or_none()
+            if row is None:
+                return None
+            order = Order(row.order_no, row.customer, row.cubicle_type, version=row.version)
+            for panel in self._load_panels(conn, order_no):
+                order.panels[panel.number] = panel
+            return order
+
+    def _load_panels(self, conn: Connection, order_no: str) -> list[Panel]:
+        panel_rows = conn.execute(
+            select(panels).where(panels.c.order_no == order_no).order_by(panels.c.number)
+        ).all()
+        if not panel_rows:
+            return []
+
+        panel_ids = [p.id for p in panel_rows]
+        device_rows = conn.execute(
+            select(devices).where(devices.c.panel_id.in_(panel_ids)).order_by(devices.c.position)
+        ).all()
+        device_ids = [d.id for d in device_rows]
+
+        photos_by_device: dict[Any, list[Photo]] = {}
+        fields_by_device: dict[Any, list[Any]] = {}
+        if device_ids:
+            for p in conn.execute(
+                select(photos).where(photos.c.device_id.in_(device_ids)).order_by(photos.c.position)
+            ):
+                photos_by_device.setdefault(p.device_id, []).append(Photo(p.id, p.stored_name))
+            for f in conn.execute(select(fields).where(fields.c.device_id.in_(device_ids))):
+                fields_by_device.setdefault(f.device_id, []).append(f)
+
+        devices_by_panel: dict[int, list[Device]] = {}
+        for d in device_rows:
+            device = Device(
+                DeviceType(d.device_type),
+                id=d.id,
+                photos=photos_by_device.get(d.id, []),
+                status=DeviceStatus(d.status),
+                approved_by=d.approved_by,
+            )
+            for f in fields_by_device.get(d.id, []):
+                if f.name in device.fields:  # a field removed from the device type is skipped
+                    device.fields[f.name] = _field_from_row(device.fields[f.name], f)
+            devices_by_panel.setdefault(d.panel_id, []).append(device)
+
+        return [
+            Panel(p.number, devices=devices_by_panel.get(p.id, []), no_devices=p.no_devices) for p in panel_rows
+        ]
+
+    # --- save -------------------------------------------------------------
+
+    def save(self, order: Order) -> None:
+        with self._engine.begin() as conn:  # one transaction: all or nothing
+            stored_version = conn.execute(
+                select(orders.c.version).where(orders.c.order_no == order.order_no).with_for_update()
+            ).scalar_one_or_none()
+
+            if (stored_version or 0) != order.version:
+                raise ConcurrentModification(order.order_no)
+
+            new_version = order.version + 1
+            values = {"customer": order.customer, "cubicle_type": order.cubicle_type, "version": new_version}
+            if stored_version is None:
+                conn.execute(insert(orders).values(order_no=order.order_no, **values))
+            else:
+                conn.execute(
+                    update(orders)
+                    .where(orders.c.order_no == order.order_no)
+                    .values(**values, updated_at=func.now())
+                )
+                conn.execute(delete(panels).where(panels.c.order_no == order.order_no))
+
+            self._insert_panels(conn, order)
+
+        order.version = new_version  # only after the commit succeeded
+
+    def _insert_panels(self, conn: Connection, order: Order) -> None:
+        for panel in order.panels.values():
+            panel_id = conn.execute(
+                insert(panels)
+                .values(order_no=order.order_no, number=panel.number, no_devices=panel.no_devices)
+                .returning(panels.c.id)
+            ).scalar_one()
+
+            for position, device in enumerate(panel.devices):
+                conn.execute(
+                    insert(devices).values(
+                        id=device.id,
+                        panel_id=panel_id,
+                        position=position,
+                        device_type=device.device_type.value,
+                        status=device.status.value,
+                        approved_by=device.approved_by,
+                    )
+                )
+                if device.photos:
+                    conn.execute(
+                        insert(photos),
+                        [
+                            {"id": p.id, "device_id": device.id, "position": i, "stored_name": p.stored_name}
+                            for i, p in enumerate(device.photos)
+                        ],
+                    )
+                conn.execute(insert(fields), [_field_to_row(device, f) for f in device.fields.values()])
+
+
+def _field_to_row(device: Device, field: Field) -> dict[str, Any]:
+    return {
+        "device_id": device.id,
+        "name": field.name,
+        "value": field.value,
+        "status": field.status.value,
+        "confirmed_by": field.confirmed_by,
+        "format_override": field.format_override,
+        "readings": [
+            {
+                "value": r.value,
+                "source": r.source.value,
+                "photo_id": str(r.photo_id) if r.photo_id else None,
+                "confidence": r.confidence,
+                "corrected": r.corrected,
+            }
+            for r in field.readings
+        ],
+    }
+
+
+def _field_from_row(empty: Field, row: Any) -> Field:
+    return Field(
+        spec=empty.spec,
+        readings=[
+            Reading(
+                value=r["value"],
+                source=Source(r["source"]),
+                photo_id=UUID(r["photo_id"]) if r["photo_id"] else None,
+                confidence=r["confidence"],
+                corrected=r["corrected"],
+            )
+            for r in row.readings
+        ],
+        value=row.value,
+        status=FieldStatus(row.status),
+        confirmed_by=row.confirmed_by,
+        format_override=row.format_override,
+    )

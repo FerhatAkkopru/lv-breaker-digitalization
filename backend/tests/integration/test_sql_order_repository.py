@@ -1,0 +1,110 @@
+"""SqlOrderRepository against PostgreSQL. All values are made up."""
+
+from uuid import uuid4
+
+import pytest
+
+from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
+from app.core.domain.device_types import DeviceType
+from app.core.domain.entities import Device, Order, Photo
+from app.core.domain.errors import ConcurrentModification
+from app.core.domain.fields import Reading, Source
+
+ORDER_NO = "1234567890"
+
+
+@pytest.fixture
+def repository(engine):
+    return SqlOrderRepository(engine)
+
+
+def full_order() -> Order:
+    """Two panels with devices, one empty panel, readings, a confirmed field and an approved device."""
+    order = Order(ORDER_NO, customer="Test customer", cubicle_type="Test type")
+
+    first = Device(DeviceType.CIRCUIT_BREAKER)
+    photo = Photo(uuid4(), f"{uuid4()}.jpg")
+    first.add_photo(photo)
+    first.add_reading("id_no", Reading("OE/123456789012", Source.OCR, photo.id, 0.97, False))
+    first.add_reading("in_rating", Reading("1000A", Source.OCR, photo.id, 0.80, True))
+    first.add_reading("in_rating", Reading("1000A", Source.LLM, photo.id))
+    first.confirm_field("yellow_label", "-QA1/-AB1", "tester", accept_invalid_format=True)
+
+    second = Device(DeviceType.CIRCUIT_BREAKER)
+    for name, value in {
+        "mlfb": "3WA1234-5AB67-8CD9",
+        "mlfb_options": "A12 B34",
+        "id_no": "OE/210987654321",
+        "in_rating": "2000A",
+        "yellow_label": "-QA1 / -ABC02",
+    }.items():
+        second.add_reading(name, Reading(value, Source.OCR, None, 0.99))
+    second.approve("tester")
+
+    order.add_panel(1).add_device(first)
+    order.add_panel(2).add_device(second)
+    order.add_panel(3).mark_no_devices()
+    return order
+
+
+def test_unknown_order_returns_none(repository):
+    assert repository.get(ORDER_NO) is None
+
+
+def test_order_is_loaded_exactly_as_it_was_saved(repository):
+    order = full_order()
+    repository.save(order)
+    assert repository.get(ORDER_NO) == order
+
+
+def test_every_save_increases_the_version(repository):
+    order = Order(ORDER_NO)
+    repository.save(order)
+    assert order.version == 1
+    repository.save(order)
+    assert order.version == 2
+    assert repository.get(ORDER_NO).version == 2
+
+
+def test_changes_replace_the_previous_state(repository):
+    repository.save(full_order())
+
+    order = repository.get(ORDER_NO)
+    order.panel(3).unmark_no_devices()
+    order.panel(3).add_device(Device(DeviceType.CIRCUIT_BREAKER))
+    order.panel(2).devices[0].reopen()
+    repository.save(order)
+
+    assert repository.get(ORDER_NO) == order
+
+
+def test_devices_keep_the_order_they_were_added_in(repository):
+    order = Order(ORDER_NO)
+    panel = order.add_panel(1)
+    added = [Device(DeviceType.CIRCUIT_BREAKER) for _ in range(5)]
+    for device in added:
+        panel.add_device(device)
+    repository.save(order)
+
+    assert [d.id for d in repository.get(ORDER_NO).panel(1).devices] == [d.id for d in added]
+
+
+def test_second_of_two_concurrent_saves_is_refused(repository):
+    repository.save(Order(ORDER_NO))
+    alice = repository.get(ORDER_NO)
+    bob = repository.get(ORDER_NO)
+
+    alice.add_panel(1)
+    repository.save(alice)
+
+    bob.add_panel(2)
+    with pytest.raises(ConcurrentModification):
+        repository.save(bob)
+
+    assert list(repository.get(ORDER_NO).panels) == [1]  # Alice's change is kept, Bob's is not written
+
+
+def test_creating_an_order_that_already_exists_is_refused(repository):
+    repository.save(Order(ORDER_NO))
+    with pytest.raises(ConcurrentModification):
+        repository.save(Order(ORDER_NO))

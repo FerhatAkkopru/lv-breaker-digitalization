@@ -87,3 +87,9 @@ class DeviceNotFound(DomainError):
     def __init__(self, device_id: object):
         super().__init__(f"device {device_id} does not exist in this order")
         self.device_id = device_id
+
+
+class ConcurrentModification(DomainError):
+    def __init__(self, order_no: str):
+        super().__init__(f"order {order_no} was changed by someone else; reload it and try again")
+        self.order_no = order_no

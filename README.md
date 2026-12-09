@@ -45,6 +45,12 @@ PostgreSQL 18 for the database, Docker Compose to run everything.
 
 **Security:** I'm using the [OWASP Top 10:2025](https://owasp.org/Top10/2025/) as a checklist while building.
 
+**Database:** Orders, panels, devices and field values are regular tables, so the search criteria
+in the brief (order, panel, device type, serial number) are indexed columns. The machine readings behind
+each field are only shown, never searched, so they are a JSONB list on the field row. An order is saved
+as a whole in one transaction. Each order has a version number: if two people edit the same order,
+the second save is refused instead of silently overwriting the first (optimistic locking).
+
 **Data privacy:** Company photos and documents are never committed to this repository.
 
 **Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog.
@@ -61,8 +67,10 @@ confirm it with a warning.
 │   │   ├── domain/    # order, panel, device, field status rules, format rules
 │   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository
 │   │   └── use_cases/ # create order, add panel/device, read photos, confirm, approve
-│   ├── app/adapters/  # empty for now
-│   └── tests/         # unit tests with in-memory fakes, architecture test
+│   ├── app/adapters/outbound/persistence/  # PostgreSQL tables and order repository
+│   ├── migrations/    # Alembic migrations
+│   └── tests/         # unit tests with in-memory fakes, architecture test,
+│                      # integration tests against PostgreSQL
 ├── docs/
 ├── experiments/       # OCR engine comparison, not used by the app
 │   ├── paddle/        # runs PaddleOCR on a folder of photos
@@ -75,11 +83,12 @@ confirm it with a warning.
 
 ## Running locally
 
-You need Docker Desktop. For now this only starts the database.
+You need Docker Desktop and [uv](https://docs.astral.sh/uv/). For now this starts the database and creates its tables.
 
 ```bash
-cp .env.example .env   # change the password in .env
+cp .env.example .env   # change the password in all three places
 docker compose up -d
+cd backend && uv run --env-file ../.env alembic upgrade head
 ```
 
 ## Running the backend tests
@@ -91,6 +100,13 @@ cd backend && uv run pytest
 ```
 
 `tests/architecture` fails if anything in `app/core` imports an adapter or a third-party package.
+
+The integration tests need a separate, empty database. They are skipped when `TEST_DATABASE_URL` is not set:
+
+```bash
+docker compose exec db createdb -U lvapp lvapp_test   # once, from the repository root
+cd backend && uv run --env-file ../.env pytest
+```
 
 ## Running the OCR experiments
 
