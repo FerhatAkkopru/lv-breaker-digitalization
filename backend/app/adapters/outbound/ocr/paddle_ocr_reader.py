@@ -1,0 +1,87 @@
+"""OcrReader with PaddleOCR.
+
+Steps for one photo:
+1. decode the image bytes into pixels,
+2. let PaddleOCR find and read every text line (text, confidence, box),
+3. find the breaker fields among those lines (breaker_fields.py),
+4. cut out the region each value was read from, so the vision LLM can look at just that field.
+
+PaddleOCR is created on first use: loading its models takes a few seconds and needs the model
+files, which unit tests do not have. Tests pass their own text recognizer instead.
+"""
+
+import threading
+from collections.abc import Callable
+
+import cv2
+import numpy as np
+
+from app.adapters.outbound.ocr.breaker_fields import Box, Line, extract_all
+from app.core.domain.device_types import DeviceType
+from app.core.domain.errors import InvalidPhoto
+from app.core.ports.ocr_reader import DetectedField
+
+TextRecognizer = Callable[[np.ndarray], list[Line]]
+
+
+class PaddleTextRecognizer:
+    """Reads every text line on an image with PaddleOCR, using the settings from the experiment."""
+
+    def __init__(self) -> None:
+        from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
+
+        self._ocr = PaddleOCR(
+            lang="en",
+            use_doc_orientation_classify=False,  # photos are already upright (the storage applies EXIF)
+            use_doc_unwarping=False,
+            use_textline_orientation=False,
+        )
+
+    def __call__(self, pixels: np.ndarray) -> list[Line]:
+        prediction = self._ocr.predict(pixels)[0]
+        return [
+            Line(text=text, score=float(score), box=tuple(int(v) for v in box))
+            for text, score, box in zip(prediction["rec_texts"], prediction["rec_scores"], prediction["rec_boxes"])
+        ]
+
+
+class PaddleOcrReader:
+    def __init__(self, recognizer: TextRecognizer | None = None, crop_padding: int = 8):
+        self._recognizer = recognizer
+        self._crop_padding = crop_padding
+        self._lock = threading.Lock()  # one PaddleOCR instance is not safe to use from two threads at once
+
+    def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
+        if device_type is not DeviceType.CIRCUIT_BREAKER:
+            return []  # only breakers have extraction rules so far
+
+        pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
+        if pixels is None:
+            raise InvalidPhoto("could not be decoded for OCR")
+
+        with self._lock:
+            if self._recognizer is None:
+                self._recognizer = PaddleTextRecognizer()
+            lines = self._recognizer(pixels)
+
+        return [
+            DetectedField(
+                name=name,
+                value=extraction.value,
+                confidence=extraction.score,
+                corrected=extraction.corrected,
+                crop=self._crop(pixels, extraction.box),
+            )
+            for name, extraction in extract_all(lines).items()
+            if extraction is not None
+        ]
+
+    def _crop(self, pixels: np.ndarray, box: Box) -> bytes | None:
+        height, width = pixels.shape[:2]
+        pad = self._crop_padding
+        x1, y1 = max(box[0] - pad, 0), max(box[1] - pad, 0)
+        x2, y2 = min(box[2] + pad, width), min(box[3] + pad, height)
+        if x2 <= x1 or y2 <= y1:
+            return None
+        ok, encoded = cv2.imencode(".jpg", pixels[y1:y2, x1:x2])
+        return encoded.tobytes() if ok else None
