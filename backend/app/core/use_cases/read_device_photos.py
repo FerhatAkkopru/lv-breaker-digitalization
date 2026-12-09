@@ -1,6 +1,8 @@
 """Upload photos of one device, read them with OCR and ask the LLM about what is still unclear.
 
-1. Every photo is stored and read by OCR; each detected value becomes an OCR reading.
+1. Every photo is stored first. OCR reads the stored copy, not the upload: the storage turns it
+   upright and removes metadata, and a sideways photo would be much harder to read.
+   Each detected value becomes an OCR reading.
 2. Fields that still need review get one second opinion from the vision LLM:
    on the best crop OCR found for that field, or, if OCR found nothing, on the photos
    one by one until the LLM reads a value.
@@ -50,8 +52,10 @@ class ReadDevicePhotos:
 
         photos: list[tuple[Photo, bytes]] = []
         crops: dict[str, list[_Crop]] = {}
-        for data in images:
-            photo = Photo(uuid4(), self._storage.save(data))
+        for upload in images:
+            stored_name = self._storage.save(upload)  # raises InvalidPhoto for anything that is not a valid image
+            data = self._storage.load(stored_name)
+            photo = Photo(uuid4(), stored_name)
             device.add_photo(photo)
             photos.append((photo, data))
             self._read_with_ocr(device, photo, data, crops)

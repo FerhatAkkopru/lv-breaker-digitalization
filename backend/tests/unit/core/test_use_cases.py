@@ -8,6 +8,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import (
     DeviceAlreadyApproved,
     DeviceNotReviewed,
+    InvalidPhoto,
     OrderAlreadyExists,
     OrderNotFound,
 )
@@ -100,6 +101,30 @@ def test_photos_are_stored_and_merged_into_one_device(orders, storage):
     assert len(device.photos) == 2
     assert set(storage.files.values()) == {FRONT, SIDE}
     assert {name: f.value for name, f in device.fields.items()} == VALUES
+
+
+def test_ocr_reads_the_stored_copy_not_the_upload(orders):
+    # the real storage turns photos upright and strips metadata; OCR must see that version
+    storage = InMemoryPhotoStorage(clean=lambda data: b"clean-" + data)
+    clean_ocr = {b"clean-" + image: detections for image, detections in STRONG_OCR.items()}
+
+    _, device = read(orders, storage, clean_ocr)
+
+    assert {name: f.value for name, f in device.fields.items()} == VALUES
+
+
+def test_an_invalid_photo_rejects_the_whole_upload(orders):
+    def clean(data: bytes) -> bytes:
+        if data == b"not-an-image":
+            raise InvalidPhoto("not an image")
+        return data
+
+    device_id = setup_device(orders)
+    use_case = ReadDevicePhotos(orders, InMemoryPhotoStorage(clean), FakeOcrReader(STRONG_OCR))
+    with pytest.raises(InvalidPhoto):
+        use_case.execute(ORDER_NO, device_id, [FRONT, b"not-an-image"])
+
+    assert orders.get(ORDER_NO).device(device_id).photos == []  # nothing from this upload was saved
 
 
 def test_strong_readings_are_ready_and_the_llm_is_not_asked(orders, storage):

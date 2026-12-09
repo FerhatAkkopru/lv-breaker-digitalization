@@ -1,6 +1,7 @@
 """In-memory stand-ins for the ports, so use cases can be tested without OCR, an LLM or a database."""
 
 import copy
+from collections.abc import Callable
 
 from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
@@ -32,12 +33,15 @@ class InMemoryOrderRepository:
 
 
 class InMemoryPhotoStorage:
-    def __init__(self) -> None:
+    """Stores the data as it is, or through `clean` to imitate what the real storage does to an image."""
+
+    def __init__(self, clean: Callable[[bytes], bytes] = lambda data: data) -> None:
         self.files: dict[str, bytes] = {}
+        self._clean = clean
 
     def save(self, data: bytes) -> str:
         name = f"photo-{len(self.files) + 1}.jpg"
-        self.files[name] = data
+        self.files[name] = self._clean(data)
         return name
 
     def load(self, stored_name: str) -> bytes:
