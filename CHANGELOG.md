@@ -5,6 +5,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+### Added
+- Backend uv project with pytest
+- Format rules for the breaker fields and a circuit breaker field definition
+- Field readings and status rules (ready / needs review / confirmed)
+- Order, panel and device with approval rules
+- Ports for OCR, vision LLM, photo storage and order repository
+- Use cases for setting up orders, reading device photos and reviewing devices
+- Architecture test that keeps the core free of adapter and third-party imports
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
