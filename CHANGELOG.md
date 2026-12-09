@@ -12,6 +12,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 - Integration tests against PostgreSQL
 - Photo storage on disk: only real JPEG/PNG images within size and pixel limits, turned upright,
   metadata removed, random file names
+- PaddleOCR adapter: the field extraction rules moved from the experiment into the backend; each value
+  comes with a crop of its region for the second opinion
+- Smoke test that runs the real PaddleOCR on a local photo
 
 ### Changed
 - OCR reads the stored, cleaned copy of a photo instead of the raw upload
