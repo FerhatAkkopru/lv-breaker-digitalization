@@ -5,6 +5,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
 ### Added
 - Hexagonal project structure (core / adapters)
 - PostgreSQL 18 service with Docker Compose
