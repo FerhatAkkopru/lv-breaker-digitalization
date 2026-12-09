@@ -36,7 +36,8 @@ A device stays a draft until a person approves it, and approval is refused while
 
 **OCR engine:** PaddleOCR. I compared PaddleOCR and EasyOCR on 15 breaker photos against values
 I read by hand. PaddleOCR got 32 of 33 fields right with no wrong values; EasyOCR got 21, with 2 wrong
-and 10 missed. A field skips the second check only if it matches its format, has a confidence of
+and 10 missed. The extraction rules measured there now live in the backend's OCR adapter.
+A field skips the second check only if it matches its format, has a confidence of
 at least 0.95 and needed no character fixes. The 0.95 comes from a blurred ID that PaddleOCR read
 wrong with 0.92 confidence, so it will be revisited when there is more labelled data.
 
@@ -74,6 +75,7 @@ confirm it with a warning.
 │   │   └── use_cases/ # create order, add panel/device, read photos, confirm, approve
 │   ├── app/adapters/outbound/persistence/  # PostgreSQL tables and order repository
 │   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
+│   ├── app/adapters/outbound/ocr/          # PaddleOCR, field extraction rules, crops for the LLM
 │   ├── migrations/    # Alembic migrations
 │   └── tests/         # unit tests with in-memory fakes, architecture test,
 │                      # integration tests against PostgreSQL
@@ -112,6 +114,12 @@ The integration tests need a separate, empty database. They are skipped when `TE
 ```bash
 docker compose exec db createdb -U lvapp lvapp_test   # once, from the repository root
 cd backend && uv run --env-file ../.env pytest
+```
+
+A smoke test runs the real PaddleOCR on one photo of your own (it stays in the git-ignored `data/` folder):
+
+```bash
+cd backend && OCR_SAMPLE_PHOTO=../data/raw/circuit_breaker/<photo>.jpeg uv run pytest -s tests/integration/test_paddle_ocr_smoke.py
 ```
 
 ## Running the OCR experiments
