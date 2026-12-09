@@ -1,0 +1,171 @@
+"""Order -> Panel -> Device: the records the system keeps.
+
+The key rule lives in Device.approve(): a device can only be approved by a person,
+and only when none of its fields needs review. Until then it stays a draft and never
+reaches the report, so a low-confidence reading cannot be saved as final by itself.
+"""
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from app.core.domain import formats
+from app.core.domain.device_types import DEVICE_TYPES, DeviceType, DeviceTypeSpec
+from app.core.domain.errors import (
+    DeviceAlreadyApproved,
+    DeviceNotFound,
+    DeviceNotReviewed,
+    DuplicatePanel,
+    InvalidOrderNumber,
+    InvalidPanelNumber,
+    PanelHasDevices,
+    PanelMarkedEmpty,
+    PanelNotFound,
+    UnknownField,
+)
+from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Field, FieldStatus, Reading
+
+
+class DeviceStatus(StrEnum):
+    DRAFT = "draft"
+    APPROVED = "approved"
+
+
+@dataclass(frozen=True)
+class Photo:
+    id: UUID
+    stored_name: str  # random name given by the storage, never the uploaded file name
+
+
+@dataclass
+class Device:
+    device_type: DeviceType
+    id: UUID = field(default_factory=uuid4)
+    photos: list[Photo] = field(default_factory=list)
+    fields: dict[str, Field] = field(default_factory=dict)
+    status: DeviceStatus = DeviceStatus.DRAFT
+    approved_by: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.fields:
+            self.fields = {spec.name: Field(spec) for spec in self.spec.fields}
+
+    @property
+    def spec(self) -> DeviceTypeSpec:
+        return DEVICE_TYPES[self.device_type]
+
+    @property
+    def is_approved(self) -> bool:
+        return self.status is DeviceStatus.APPROVED
+
+    @property
+    def fields_needing_review(self) -> list[str]:
+        return [name for name, f in self.fields.items() if f.status is FieldStatus.NEEDS_REVIEW]
+
+    def add_photo(self, photo: Photo) -> None:
+        self._ensure_draft()
+        self.photos.append(photo)
+
+    def add_reading(
+        self, field_name: str, reading: Reading, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD
+    ) -> None:
+        self._ensure_draft()
+        self._field(field_name).add_reading(reading, threshold=threshold)
+
+    def confirm_field(
+        self, field_name: str, value: str | None, user: str, *, accept_invalid_format: bool = False
+    ) -> None:
+        self._ensure_draft()
+        self._field(field_name).confirm(value, user, accept_invalid_format=accept_invalid_format)
+
+    def approve(self, user: str) -> None:
+        self._ensure_draft()
+        if pending := self.fields_needing_review:
+            raise DeviceNotReviewed(pending)
+        self.status = DeviceStatus.APPROVED
+        self.approved_by = user
+
+    def reopen(self) -> None:
+        """Back to draft, e.g. to fix a value after approval."""
+        self.status = DeviceStatus.DRAFT
+        self.approved_by = None
+
+    def _field(self, name: str) -> Field:
+        try:
+            return self.fields[name]
+        except KeyError:
+            raise UnknownField(name) from None
+
+    def _ensure_draft(self) -> None:
+        if self.is_approved:
+            raise DeviceAlreadyApproved()
+
+
+@dataclass
+class Panel:
+    number: int
+    devices: list[Device] = field(default_factory=list)
+    no_devices: bool = False  # set on purpose by a person, so "empty" is not confused with "not checked yet"
+
+    def __post_init__(self) -> None:
+        if self.number < 1:
+            raise InvalidPanelNumber(self.number)
+
+    @property
+    def is_complete(self) -> bool:
+        if self.no_devices:
+            return True
+        return bool(self.devices) and all(d.is_approved for d in self.devices)
+
+    def add_device(self, device: Device) -> None:
+        if self.no_devices:
+            raise PanelMarkedEmpty(self.number)
+        self.devices.append(device)
+
+    def mark_no_devices(self) -> None:
+        if self.devices:
+            raise PanelHasDevices(self.number)
+        self.no_devices = True
+
+    def unmark_no_devices(self) -> None:
+        self.no_devices = False
+
+
+@dataclass
+class Order:
+    order_no: str
+    customer: str = ""
+    cubicle_type: str = ""
+    panels: dict[int, Panel] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not formats.is_valid_order_number(self.order_no):
+            raise InvalidOrderNumber(self.order_no)
+
+    @property
+    def incomplete_panels(self) -> list[int]:
+        return sorted(n for n, p in self.panels.items() if not p.is_complete)
+
+    @property
+    def is_ready_for_report(self) -> bool:
+        return bool(self.panels) and not self.incomplete_panels
+
+    def add_panel(self, number: int) -> Panel:
+        if number in self.panels:
+            raise DuplicatePanel(number)
+        panel = Panel(number)
+        self.panels[number] = panel
+        return panel
+
+    def device(self, device_id: UUID) -> Device:
+        for panel in self.panels.values():
+            for device in panel.devices:
+                if device.id == device_id:
+                    return device
+        raise DeviceNotFound(device_id)
+
+    def panel(self, number: int) -> Panel:
+        try:
+            return self.panels[number]
+        except KeyError:
+            raise PanelNotFound(number) from None

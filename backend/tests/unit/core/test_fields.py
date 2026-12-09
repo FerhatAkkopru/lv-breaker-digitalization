@@ -1,0 +1,163 @@
+"""Field status rules. All values are made up."""
+
+from uuid import uuid4
+
+import pytest
+
+from app.core.domain.device_types import CIRCUIT_BREAKER
+from app.core.domain.errors import InvalidFieldValue, MissingRequiredValue
+from app.core.domain.fields import Field, FieldStatus, Reading, Source
+
+VALID_ID = "OE/123456789012"
+OTHER_VALID_ID = "OE/210987654321"
+INVALID_ID = "OE/1234567"
+
+PHOTO_A = uuid4()
+PHOTO_B = uuid4()
+
+
+def id_field() -> Field:
+    return Field(CIRCUIT_BREAKER.field("id_no"))
+
+
+def ocr(value, confidence=0.99, photo=PHOTO_A, corrected=False) -> Reading:
+    return Reading(value, Source.OCR, photo, confidence, corrected)
+
+
+def llm(value, photo=PHOTO_A) -> Reading:
+    return Reading(value, Source.LLM, photo)
+
+
+def test_new_field_needs_review_and_has_no_value():
+    field = id_field()
+    assert field.status is FieldStatus.NEEDS_REVIEW
+    assert field.value is None
+
+
+def test_one_strong_ocr_reading_is_ready():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID))
+    assert field.status is FieldStatus.READY
+    assert field.value == VALID_ID
+
+
+def test_low_confidence_needs_review_but_keeps_the_value_as_a_suggestion():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.90))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+    assert field.value == VALID_ID
+
+
+def test_corrected_reading_needs_a_second_opinion():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, corrected=True))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+
+
+def test_llm_reading_alone_is_never_enough():
+    field = id_field()
+    field.add_reading(llm(VALID_ID))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+
+
+def test_llm_agreeing_with_weak_ocr_makes_it_ready():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80))
+    field.add_reading(llm(VALID_ID))
+    assert field.status is FieldStatus.READY
+
+
+def test_llm_disagreeing_with_ocr_needs_review():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80))
+    field.add_reading(llm(OTHER_VALID_ID))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+    assert field.has_conflict
+    assert field.value == VALID_ID  # the reading with a confidence wins as suggestion
+
+
+def test_two_weak_ocr_readings_agreeing_are_not_enough():
+    # same engine, same blind spots: agreement between two photos is not independent evidence
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_A))
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_B))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+
+
+def test_weak_ocr_readings_from_two_photos_become_ready_when_llm_agrees():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_A))
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_B))
+    field.add_reading(llm(VALID_ID, photo=PHOTO_A))
+    assert field.status is FieldStatus.READY
+
+
+def test_two_photos_with_different_ids_need_review():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_A))
+    field.add_reading(ocr(OTHER_VALID_ID, photo=PHOTO_B))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+    assert field.has_conflict
+
+
+def test_invalid_reading_from_a_blurred_photo_does_not_block_a_valid_one():
+    field = id_field()
+    field.add_reading(ocr(INVALID_ID, photo=PHOTO_A))
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_B))
+    assert field.status is FieldStatus.READY
+    assert field.value == VALID_ID
+
+
+def test_only_invalid_readings_need_review_with_the_best_one_as_suggestion():
+    field = id_field()
+    field.add_reading(ocr(INVALID_ID, confidence=0.99))
+    assert field.status is FieldStatus.NEEDS_REVIEW
+    assert field.value == INVALID_ID
+
+
+def test_threshold_is_configurable():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.92), threshold=0.90)
+    assert field.status is FieldStatus.READY
+
+
+def test_confirm_valid_value():
+    field = id_field()
+    field.confirm(VALID_ID, user="tester")
+    assert field.status is FieldStatus.CONFIRMED
+    assert field.confirmed_by == "tester"
+    assert not field.format_override
+
+
+def test_confirm_invalid_value_is_refused_by_default():
+    field = id_field()
+    with pytest.raises(InvalidFieldValue):
+        field.confirm(INVALID_ID, user="tester")
+    assert field.status is FieldStatus.NEEDS_REVIEW
+
+
+def test_confirm_invalid_value_when_the_user_accepts_it():
+    field = id_field()
+    field.confirm(INVALID_ID, user="tester", accept_invalid_format=True)
+    assert field.status is FieldStatus.CONFIRMED
+    assert field.format_override
+
+
+def test_required_field_cannot_be_confirmed_empty():
+    with pytest.raises(MissingRequiredValue):
+        id_field().confirm("  ", user="tester")
+
+
+def test_optional_field_can_be_confirmed_empty():
+    field = Field(CIRCUIT_BREAKER.field("mlfb_options"))
+    field.confirm(None, user="tester")
+    assert field.status is FieldStatus.CONFIRMED
+    assert field.value is None
+
+
+def test_machine_readings_do_not_override_a_confirmed_value():
+    field = id_field()
+    field.confirm(VALID_ID, user="tester")
+    field.add_reading(ocr(OTHER_VALID_ID))
+    assert field.status is FieldStatus.CONFIRMED
+    assert field.value == VALID_ID
