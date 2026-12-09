@@ -1,0 +1,58 @@
+"""In-memory stand-ins for the ports, so use cases can be tested without OCR, an LLM or a database."""
+
+import copy
+
+from app.core.domain.device_types import DeviceType, FieldSpec
+from app.core.domain.entities import Order
+from app.core.ports.ocr_reader import DetectedField
+
+
+class InMemoryOrderRepository:
+    """Stores copies, so a use case that forgets to call save() fails the tests."""
+
+    def __init__(self) -> None:
+        self._orders: dict[str, Order] = {}
+        self.save_count = 0
+
+    def get(self, order_no: str) -> Order | None:
+        order = self._orders.get(order_no)
+        return copy.deepcopy(order) if order else None
+
+    def save(self, order: Order) -> None:
+        self._orders[order.order_no] = copy.deepcopy(order)
+        self.save_count += 1
+
+
+class InMemoryPhotoStorage:
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+
+    def save(self, data: bytes) -> str:
+        name = f"photo-{len(self.files) + 1}.jpg"
+        self.files[name] = data
+        return name
+
+    def load(self, stored_name: str) -> bytes:
+        return self.files[stored_name]
+
+
+class FakeOcrReader:
+    """Returns the detections prepared for each image."""
+
+    def __init__(self, detections: dict[bytes, list[DetectedField]]) -> None:
+        self._detections = detections
+
+    def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
+        return self._detections.get(image, [])
+
+
+class FakeVisionReader:
+    """Returns the answers prepared per (image, field name) and records every call."""
+
+    def __init__(self, answers: dict[tuple[bytes, str], str | None] | None = None) -> None:
+        self._answers = answers or {}
+        self.calls: list[tuple[bytes, str]] = []
+
+    def read_field(self, image: bytes, field: FieldSpec) -> str | None:
+        self.calls.append((image, field.name))
+        return self._answers.get((image, field.name))
