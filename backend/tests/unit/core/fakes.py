@@ -4,11 +4,15 @@ import copy
 
 from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
+from app.core.domain.errors import ConcurrentModification
 from app.core.ports.ocr_reader import DetectedField
 
 
 class InMemoryOrderRepository:
-    """Stores copies, so a use case that forgets to call save() fails the tests."""
+    """Stores copies, so a use case that forgets to call save() fails the tests.
+
+    Follows the same version rule as the real repository.
+    """
 
     def __init__(self) -> None:
         self._orders: dict[str, Order] = {}
@@ -19,6 +23,10 @@ class InMemoryOrderRepository:
         return copy.deepcopy(order) if order else None
 
     def save(self, order: Order) -> None:
+        stored = self._orders.get(order.order_no)
+        if (stored.version if stored else 0) != order.version:
+            raise ConcurrentModification(order.order_no)
+        order.version += 1
         self._orders[order.order_no] = copy.deepcopy(order)
         self.save_count += 1
 

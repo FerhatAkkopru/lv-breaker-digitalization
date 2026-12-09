@@ -137,6 +137,7 @@ class Order:
     customer: str = ""
     cubicle_type: str = ""
     panels: dict[int, Panel] = field(default_factory=dict)
+    version: int = 0  # set by the repository on every save, used to detect two people saving at once
 
     def __post_init__(self) -> None:
         if not formats.is_valid_order_number(self.order_no):
