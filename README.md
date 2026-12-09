@@ -51,6 +51,11 @@ each field are only shown, never searched, so they are a JSONB list on the field
 as a whole in one transaction. Each order has a version number: if two people edit the same order,
 the second save is refused instead of silently overwriting the first (optimistic locking).
 
+**Photos:** An upload is accepted only if Pillow can open it as a JPEG or PNG within the size and
+pixel limits; the file name and declared type are ignored. The photo is turned upright using its EXIF
+orientation and written again as a new JPEG from its pixels, which removes GPS position, camera details
+and anything hidden in the file. It is stored on disk under a random name, and OCR reads this stored copy.
+
 **Data privacy:** Company photos and documents are never committed to this repository.
 
 **Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog.
@@ -68,6 +73,7 @@ confirm it with a warning.
 │   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository
 │   │   └── use_cases/ # create order, add panel/device, read photos, confirm, approve
 │   ├── app/adapters/outbound/persistence/  # PostgreSQL tables and order repository
+│   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
 │   ├── migrations/    # Alembic migrations
 │   └── tests/         # unit tests with in-memory fakes, architecture test,
 │                      # integration tests against PostgreSQL

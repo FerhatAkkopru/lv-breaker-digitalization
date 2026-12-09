@@ -10,6 +10,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 - Optimistic locking with an order version, so concurrent saves cannot overwrite each other
 - Alembic with the initial migration
 - Integration tests against PostgreSQL
+- Photo storage on disk: only real JPEG/PNG images within size and pixel limits, turned upright,
+  metadata removed, random file names
+
+### Changed
+- OCR reads the stored, cleaned copy of a photo instead of the raw upload
 
 ## [0.2.0] - 2026-12-09
 

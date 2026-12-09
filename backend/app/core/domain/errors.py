@@ -93,3 +93,17 @@ class ConcurrentModification(DomainError):
     def __init__(self, order_no: str):
         super().__init__(f"order {order_no} was changed by someone else; reload it and try again")
         self.order_no = order_no
+
+
+class InvalidPhoto(DomainError):
+    """The uploaded file is not an image the system accepts (wrong type, broken, too large)."""
+
+    def __init__(self, reason: str):
+        super().__init__(f"the photo was rejected: {reason}")
+        self.reason = reason
+
+
+class PhotoNotFound(DomainError):
+    def __init__(self, stored_name: str):
+        super().__init__(f"no stored photo named {stored_name!r}")
+        self.stored_name = stored_name
