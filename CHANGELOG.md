@@ -5,6 +5,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
 ### Added
 - PostgreSQL order repository with SQLAlchemy Core: tables for orders, panels, devices, photos and fields
 - Optimistic locking with an order version, so concurrent saves cannot overwrite each other
