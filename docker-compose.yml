@@ -57,6 +57,7 @@ services:
       PHOTO_MAX_MB: ${PHOTO_MAX_MB:-}
       PHOTO_MAX_SIDE: ${PHOTO_MAX_SIDE:-}
       PHOTOS_PER_UPLOAD: ${PHOTOS_PER_UPLOAD:-}
+      OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

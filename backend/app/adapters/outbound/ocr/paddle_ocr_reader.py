@@ -41,6 +41,7 @@ class PaddleTextRecognizer:
         detection_model: str = DEFAULT_DETECTION_MODEL,
         recognition_model: str = DEFAULT_RECOGNITION_MODEL,
         recognition_model_dir: str | None = None,
+        enable_mkldnn: bool = False,
     ) -> None:
         from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
 
@@ -51,6 +52,10 @@ class PaddleTextRecognizer:
             use_doc_orientation_classify=False,  # photos are already upright (the storage applies EXIF)
             use_doc_unwarping=False,
             use_textline_orientation=False,
+            # oneDNN speeds up CPU inference on x86, but PaddlePaddle 3.3.0 and 3.3.1 crash with it
+            # ("ConvertPirAttribute2RuntimeAttribute not support", Paddle issue #77340; fixed on develop,
+            # not released yet). Off by default; OCR_ENABLE_MKLDNN turns it back on once a fixed Paddle is used.
+            enable_mkldnn=enable_mkldnn,
         )
 
     def __call__(self, pixels: np.ndarray) -> list[Line]:
@@ -59,6 +64,13 @@ class PaddleTextRecognizer:
             Line(text=text, score=float(score), box=tuple(int(v) for v in box))
             for text, score, box in zip(prediction["rec_texts"], prediction["rec_scores"], prediction["rec_boxes"])
         ]
+
+
+def _test_image() -> np.ndarray:
+    """A small white image with one line of text, enough to run both detection and recognition."""
+    image = np.full((80, 400, 3), 255, dtype=np.uint8)
+    cv2.putText(image, "3WA1110-3AE02", (10, 55), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
+    return image
 
 
 class PaddleOcrReader:
@@ -75,9 +87,15 @@ class PaddleOcrReader:
         self._lock = threading.Lock()  # one PaddleOCR instance is not safe to use from two threads at once
 
     def warm_up(self) -> None:
-        """Load (and if needed download) the models now, so the first photo is not the slow one."""
+        """Load (and if needed download) the models now and read one test image with them.
+
+        The test read makes a broken OCR setup fail at start-up, where the health check shows it,
+        instead of on the first real photo. Loading alone is not enough: the models loaded fine in
+        Docker while every prediction crashed (see enable_mkldnn above).
+        """
         with self._lock:
-            self._ensure_recognizer()
+            if self._recognizer is None:
+                self._ensure_recognizer()(_test_image())
 
     def _ensure_recognizer(self) -> TextRecognizer:
         if self._recognizer is None:

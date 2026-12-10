@@ -106,7 +106,17 @@ def test_warm_up_loads_the_models_once_and_reading_reuses_them():
     reader.read(photo(), DeviceType.CIRCUIT_BREAKER)
 
     assert len(created) == 1
-    assert created[0].calls == 1
+    assert created[0].calls == 2  # one test read at warm-up, one real photo
+
+
+def test_warm_up_fails_when_the_models_cannot_read():
+    class BrokenRecognizer:
+        def __call__(self, pixels):
+            raise NotImplementedError("prediction crashed")
+
+    reader = PaddleOcrReader(recognizer_factory=BrokenRecognizer)
+    with pytest.raises(NotImplementedError):
+        reader.warm_up()
 
 
 def test_without_warm_up_the_models_load_on_the_first_photo():

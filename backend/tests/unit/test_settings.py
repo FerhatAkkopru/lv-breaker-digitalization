@@ -55,3 +55,8 @@ def test_ocr_models_default_to_the_measured_ones_and_can_be_changed():
     assert Settings.from_env(BASE).ocr_recognition_model == "PP-OCRv6_medium_rec"
     changed = Settings.from_env({**BASE, "OCR_RECOGNITION_MODEL": "PP-OCRv7_rec", "OCR_RECOGNITION_MODEL_DIR": "/models/ours"})
     assert (changed.ocr_recognition_model, changed.ocr_recognition_model_dir) == ("PP-OCRv7_rec", "/models/ours")
+
+
+def test_onednn_is_off_unless_turned_on():
+    assert Settings.from_env(BASE).ocr_enable_mkldnn is False
+    assert Settings.from_env({**BASE, "OCR_ENABLE_MKLDNN": "true"}).ocr_enable_mkldnn is True

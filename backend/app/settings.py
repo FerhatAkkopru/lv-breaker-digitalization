@@ -26,6 +26,7 @@ class Settings:
     ocr_detection_model: str = "PP-OCRv6_medium_det"
     ocr_recognition_model: str = "PP-OCRv6_medium_rec"
     ocr_recognition_model_dir: str | None = None  # a fine-tuned model on disk, used instead of the named one
+    ocr_enable_mkldnn: bool = False  # oneDNN crashes in PaddlePaddle 3.3.x on x86; see paddle_ocr_reader.py
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -41,6 +42,7 @@ class Settings:
             ocr_detection_model=env.get("OCR_DETECTION_MODEL", "").strip() or "PP-OCRv6_medium_det",
             ocr_recognition_model=env.get("OCR_RECOGNITION_MODEL", "").strip() or "PP-OCRv6_medium_rec",
             ocr_recognition_model_dir=env.get("OCR_RECOGNITION_MODEL_DIR", "").strip() or None,
+            ocr_enable_mkldnn=_flag(env, "OCR_ENABLE_MKLDNN", False),
         )
 
 
