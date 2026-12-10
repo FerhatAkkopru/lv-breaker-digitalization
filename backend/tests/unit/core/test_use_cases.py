@@ -6,6 +6,7 @@ import pytest
 
 from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import (
+    ConcurrentModification,
     DeviceAlreadyApproved,
     DeviceNotReviewed,
     InvalidPhoto,
@@ -218,3 +219,38 @@ def test_reopened_device_leaves_the_report_until_approved_again(orders, storage)
     ApproveDevice(orders).execute(ORDER_NO, device_id, "tester")
     ReopenDevice(orders).execute(ORDER_NO, device_id)
     assert not orders.get(ORDER_NO).is_ready_for_report
+
+
+# --- decisions made on an old screen --------------------------------------
+
+
+def test_change_based_on_the_current_version_is_accepted(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    seen = orders.get(ORDER_NO).version
+
+    ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1000A", "tester", expected_version=seen)
+
+    assert orders.get(ORDER_NO).device(device_id).fields["in_rating"].confirmed_by == "tester"
+
+
+def test_change_based_on_an_old_screen_is_refused_and_nothing_is_written(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    seen_by_alice = orders.get(ORDER_NO).version
+
+    ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1250A", "bob")  # Bob saves in between
+
+    with pytest.raises(ConcurrentModification):
+        ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1000A", "alice", expected_version=seen_by_alice)
+    assert orders.get(ORDER_NO).device(device_id).fields["in_rating"].value == "1250A"
+
+
+def test_photos_sent_from_an_old_screen_are_refused_before_anything_is_stored(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    stale = orders.get(ORDER_NO).version - 1
+    stored_before = len(storage.files)
+
+    with pytest.raises(ConcurrentModification):
+        ReadDevicePhotos(orders, storage, FakeOcrReader(STRONG_OCR)).execute(
+            ORDER_NO, device_id, [FRONT], expected_version=stale
+        )
+    assert len(storage.files) == stored_before

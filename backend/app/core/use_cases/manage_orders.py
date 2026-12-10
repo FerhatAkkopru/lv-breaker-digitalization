@@ -25,8 +25,8 @@ class AddPanel:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, number: int) -> None:
-        order = get_order(self._orders, order_no)
+    def execute(self, order_no: str, number: int, *, expected_version: int | None = None) -> None:
+        order = get_order(self._orders, order_no, expected_version)
         order.add_panel(number)
         self._orders.save(order)
 
@@ -35,8 +35,8 @@ class MarkPanelEmpty:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, number: int) -> None:
-        order = get_order(self._orders, order_no)
+    def execute(self, order_no: str, number: int, *, expected_version: int | None = None) -> None:
+        order = get_order(self._orders, order_no, expected_version)
         order.panel(number).mark_no_devices()
         self._orders.save(order)
 
@@ -45,8 +45,10 @@ class AddDevice:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, panel_no: int, device_type: DeviceType) -> UUID:
-        order = get_order(self._orders, order_no)
+    def execute(
+        self, order_no: str, panel_no: int, device_type: DeviceType, *, expected_version: int | None = None
+    ) -> UUID:
+        order = get_order(self._orders, order_no, expected_version)
         device = Device(device_type)
         order.panel(panel_no).add_device(device)
         self._orders.save(order)

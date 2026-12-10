@@ -44,8 +44,10 @@ class ReadDevicePhotos:
         self._vision = vision
         self._threshold = threshold
 
-    def execute(self, order_no: str, device_id: UUID, images: list[bytes]) -> Device:
-        order = get_order(self._orders, order_no)
+    def execute(
+        self, order_no: str, device_id: UUID, images: list[bytes], *, expected_version: int | None = None
+    ) -> Device:
+        order = get_order(self._orders, order_no, expected_version)  # checked before anything is stored
         device = order.device(device_id)
         if device.is_approved:  # check before storing anything
             raise DeviceAlreadyApproved()

@@ -19,8 +19,9 @@ class ConfirmField:
         user: str,
         *,
         accept_invalid_format: bool = False,
+        expected_version: int | None = None,
     ) -> None:
-        order = get_order(self._orders, order_no)
+        order = get_order(self._orders, order_no, expected_version)
         order.device(device_id).confirm_field(field_name, value, user, accept_invalid_format=accept_invalid_format)
         self._orders.save(order)
 
@@ -29,8 +30,8 @@ class ApproveDevice:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, device_id: UUID, user: str) -> None:
-        order = get_order(self._orders, order_no)
+    def execute(self, order_no: str, device_id: UUID, user: str, *, expected_version: int | None = None) -> None:
+        order = get_order(self._orders, order_no, expected_version)
         order.device(device_id).approve(user)
         self._orders.save(order)
 
@@ -39,7 +40,7 @@ class ReopenDevice:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, device_id: UUID) -> None:
-        order = get_order(self._orders, order_no)
+    def execute(self, order_no: str, device_id: UUID, *, expected_version: int | None = None) -> None:
+        order = get_order(self._orders, order_no, expected_version)
         order.device(device_id).reopen()
         self._orders.save(order)
