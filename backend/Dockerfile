@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Backend image: API + OCR models in one self-contained image.
+# Backend image: the API and the reading worker, with the OCR models baked in.
+# The same image runs both: the API by default, the worker with `python -m app.worker`.
 #
 # Build (from the repository root):
 #   docker build --platform linux/amd64 -t lv-backend:dev backend
@@ -100,16 +101,16 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True \
     OCR_DETECTION_MODEL=${OCR_DETECTION_MODEL} \
     OCR_RECOGNITION_MODEL=${OCR_RECOGNITION_MODEL} \
-    OCR_PRELOAD=true \
     PHOTO_DIR=/data/photos
 
 USER app
 EXPOSE 8000
 VOLUME ["/data/photos"]
 
-# Model loading takes a while (longer under emulation), hence the long start period.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+# The API loads no OCR models, so it answers within seconds. The worker has no HTTP port;
+# docker-compose.yml turns this check off for it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
 
-# One worker: each worker would load its own copy of the OCR models.
+# One API process: requests run in its thread pool. More capacity = more containers.
 CMD ["uvicorn", "app.main:create", "--factory", "--host", "0.0.0.0", "--port", "8000"]

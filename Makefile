@@ -8,21 +8,40 @@ BACKUP_DIR   := data/backups
 CHECK_DB     := lv_migration_check
 # Target of db-downgrade: "-1" = one step back, or a revision id such as dec07f2c2f92.
 TO           ?= -1
+# Number of reading workers for `make workers`.
+N            ?= 2
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations
+.PHONY: help up down logs workers dev-api dev-worker dev-ui db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
 
-up: ## Build and start db, migrate and backend
+up: ## Build and start db, migrate, the API and the reading worker
 	$(COMPOSE) up -d --build
 
 down: ## Stop everything (data volumes are kept)
 	$(COMPOSE) down
 
-logs: ## Follow the backend log
-	$(COMPOSE) logs -f backend
+logs: ## Follow the API and worker logs
+	$(COMPOSE) logs -f backend worker
+
+workers: ## Run N reading workers in Docker: make workers N=3 (each needs ~0.5 GB)
+	$(COMPOSE) up -d --scale worker=$(N) worker
+
+# --- development on this machine: native speed, no emulation. One terminal each. ----
+
+dev-api: ## Run the API here with reload; the database stays in Docker
+	$(COMPOSE) up -d db
+	$(COMPOSE) stop backend worker
+	cd backend && uv run --env-file ../.env alembic upgrade head
+	cd backend && uv run --env-file ../.env uvicorn app.main:create --factory --reload
+
+dev-worker: ## Run the reading worker here (native OCR)
+	cd backend && uv run --env-file ../.env python -m app.worker
+
+dev-ui: ## Run the screens on http://localhost:5173
+	cd frontend && npm run dev
 
 db-status: ## Show the revision the database is at
 	$(COMPOSE) run --rm migrate alembic current
@@ -33,14 +52,14 @@ db-history: ## List all migrations, newest first
 db-upgrade: ## Apply all pending migrations
 	$(COMPOSE) run --rm migrate alembic upgrade head
 
-db-downgrade: ## Undo migrations (TO=-1 by default); backs up and stops the backend first
+db-downgrade: ## Undo migrations (TO=-1 by default); backs up and stops the API and worker first
 	@printf 'This undoes migrations down to "%s" and may drop columns with their data.\nType yes to continue: ' '$(TO)'; \
 	 read answer; [ "$$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
 	$(MAKE) --no-print-directory db-backup
-	$(COMPOSE) stop backend
+	$(COMPOSE) stop backend worker
 	$(COMPOSE) run --rm migrate alembic downgrade $(TO)
 	$(COMPOSE) run --rm migrate alembic current
-	@echo "Backend is stopped. Start an image that matches this schema, or run: make db-upgrade && $(COMPOSE) start backend"
+	@echo "API and worker are stopped. Start an image that matches this schema, or run: make db-upgrade && $(COMPOSE) start backend worker"
 
 db-backup: ## Dump the database to data/backups (git-ignored)
 	@mkdir -p $(BACKUP_DIR)
@@ -52,9 +71,9 @@ db-restore: ## Restore a backup: make db-restore FILE=data/backups/....dump
 	@[ -n "$(FILE)" ] && [ -f "$(FILE)" ] || { echo "Usage: make db-restore FILE=data/backups/<name>.dump"; exit 1; }
 	@printf 'This replaces the current database with %s.\nType yes to continue: ' '$(FILE)'; \
 	 read answer; [ "$$answer" = "yes" ] || { echo "Cancelled."; exit 1; }
-	$(COMPOSE) stop backend
+	$(COMPOSE) stop backend worker
 	$(COMPOSE) exec -T db sh -c 'pg_restore -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --clean --if-exists --no-owner' < "$(FILE)"
-	$(COMPOSE) start backend
+	$(COMPOSE) start backend worker
 
 db-check-migrations: ## Prove every migration can be undone: up, down to base, up again, in a throwaway database
 	$(COMPOSE) exec -T db sh -c 'dropdb -U "$$POSTGRES_USER" --if-exists $(CHECK_DB) && createdb -U "$$POSTGRES_USER" $(CHECK_DB)'
