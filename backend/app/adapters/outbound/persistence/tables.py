@@ -38,6 +38,7 @@ orders = Table(
     Column("customer", String(200), nullable=False, server_default=""),
     Column("cubicle_type", String(100), nullable=False, server_default=""),
     Column("version", Integer, nullable=False),
+    Column("updated_by", String(100)),  # who made the latest change
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
