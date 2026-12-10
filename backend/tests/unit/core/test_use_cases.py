@@ -39,8 +39,8 @@ VALUES = {
 }
 
 
-def detected(name, confidence=0.99, value=None, crop=None, corrected=False) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, corrected, crop)
+def detected(name, confidence=0.99, value=None, crop=None, corrected=False, box=None) -> DetectedField:
+    return DetectedField(name, value or VALUES[name], confidence, corrected, crop, box)
 
 
 # front photo: ID, In and yellow label; side photo: MLFB and options
@@ -280,3 +280,33 @@ def test_refusal_says_who_changed_the_order_in_between(orders, storage):
 
     assert error.value.changed_by == "ali"
     assert "changed by ali at" in str(error.value)
+
+
+# --- where on the photo a value was read -----------------------------------
+
+ID_BOX = (10, 20, 300, 60)
+
+
+def test_ocr_reading_keeps_the_region_it_was_read_from(orders, storage):
+    ocr = {**STRONG_OCR, FRONT: [detected("id_no", box=ID_BOX), detected("in_rating"), detected("yellow_label")]}
+    _, device = read(orders, storage, ocr)
+    assert device.fields["id_no"].readings[0].box == ID_BOX
+
+
+def test_llm_reading_on_a_crop_points_to_the_same_region(orders, storage):
+    ocr = {**STRONG_OCR, FRONT: [detected("id_no", 0.70, crop=ID_CROP, box=ID_BOX), detected("in_rating"), detected("yellow_label")]}
+    vision = FakeVisionReader({(ID_CROP, "id_no"): VALUES["id_no"]})
+
+    _, device = read(orders, storage, ocr, vision)
+
+    llm_reading = next(r for r in device.fields["id_no"].readings if r.source is Source.LLM)
+    assert llm_reading.box == ID_BOX
+
+
+def test_llm_reading_on_the_whole_photo_has_no_region(orders, storage):
+    ocr = {FRONT: [detected("id_no"), detected("yellow_label")], SIDE: [detected("mlfb"), detected("mlfb_options")]}
+    vision = FakeVisionReader({(FRONT, "in_rating"): VALUES["in_rating"]})
+
+    _, device = read(orders, storage, ocr, vision)
+
+    assert device.fields["in_rating"].readings[0].box is None
