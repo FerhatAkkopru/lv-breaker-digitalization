@@ -49,6 +49,10 @@ class ConfirmFieldRequest(Request):
 # --- responses -----------------------------------------------------------------
 
 
+class MeResponse(BaseModel):
+    name: str  # as written in the user list, whatever case was typed at sign-in
+
+
 class OrderSummaryResponse(BaseModel):
     order_no: str
     customer: str

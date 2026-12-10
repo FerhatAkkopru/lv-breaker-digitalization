@@ -1,0 +1,64 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Api, NewOrder, Order, Versioned } from '../api/client'
+import { useSession } from '../session/session'
+
+// One place for the cache keys, so a change can refresh exactly the lists it affects.
+export const orderKeys = {
+  all: ['orders'] as const,
+  list: () => [...orderKeys.all, 'list'] as const,
+  detail: (orderNo: string) => [...orderKeys.all, 'detail', orderNo] as const,
+}
+
+function useApi() {
+  const { api } = useSession()
+  if (!api) throw new Error('Not signed in')
+  return api
+}
+
+export function useOrderList() {
+  const api = useApi()
+  return useQuery({ queryKey: orderKeys.list(), queryFn: api.listOrders })
+}
+
+/** One order with the ETag of exactly the version on screen. */
+export function useOrder(orderNo: string) {
+  const api = useApi()
+  return useQuery({ queryKey: orderKeys.detail(orderNo), queryFn: () => api.getOrder(orderNo) })
+}
+
+export function useCreateOrder() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (order: NewOrder) => api.createOrder(order),
+    onSuccess: (created) => {
+      // The answer already is the whole new order with its ETag: keep it, the detail screen needs no reload.
+      queryClient.setQueryData(orderKeys.detail(created.data.order_no), created)
+      return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
+    },
+  })
+}
+
+/**
+ * A change to an order. It always sends the ETag of the version currently on screen, so a change
+ * decided on an outdated view is refused by the backend (412) instead of overwriting someone else's.
+ * The answer is the whole updated order, which replaces the cached one.
+ */
+export function useOrderChange<Input, Result extends Versioned<Order>>(
+  orderNo: string,
+  change: (api: Api, etag: string, input: Input) => Promise<Result>,
+) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Input) => {
+      const onScreen = queryClient.getQueryData<Versioned<Order>>(orderKeys.detail(orderNo))
+      if (!onScreen) throw new Error('The order is not loaded yet.')
+      return change(api, onScreen.etag, input)
+    },
+    onSuccess: (result) => {
+      queryClient.setQueryData<Versioned<Order>>(orderKeys.detail(orderNo), { data: result.data, etag: result.etag })
+      return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
+    },
+  })
+}

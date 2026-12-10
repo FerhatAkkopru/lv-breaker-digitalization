@@ -29,7 +29,15 @@ def get_services(request: Request) -> Services:
 
 ServicesDep = Annotated[Services, Depends(get_services)]
 
-router = APIRouter(prefix="/api")
+# Every error answer has the ErrorResponse shape (see errors.py); saying so here puts it into the
+# OpenAPI schema, so the screen's generated types know it. 422 is named too, because FastAPI would
+# otherwise document its own validation shape, which errors.py replaces.
+ERROR_ANSWERS: dict[int | str, dict] = {
+    "default": {"model": schemas.ErrorResponse, "description": "Error"},
+    422: {"model": schemas.ErrorResponse, "description": "Invalid request or value"},
+}
+
+router = APIRouter(prefix="/api", responses=ERROR_ANSWERS)
 
 
 def _order(response: Response, order: Order) -> schemas.OrderResponse:
@@ -47,6 +55,12 @@ def _current(services: Services, response: Response, order_no: str) -> schemas.O
 @router.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/me", tags=["system"])
+def me(user: CurrentUser) -> schemas.MeResponse:
+    """Who the sign-in header belongs to. The screen calls this to check a sign-in."""
+    return schemas.MeResponse(name=user)
 
 
 # --- orders ---------------------------------------------------------------------

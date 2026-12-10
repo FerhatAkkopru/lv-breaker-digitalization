@@ -60,7 +60,10 @@ def create() -> FastAPI:
     settings = Settings.from_env(os.environ)
     ocr = PaddleOcrReader(
         recognizer_factory=lambda: PaddleTextRecognizer(
-            settings.ocr_detection_model, settings.ocr_recognition_model, settings.ocr_recognition_model_dir
+            settings.ocr_detection_model,
+            settings.ocr_recognition_model,
+            settings.ocr_recognition_model_dir,
+            enable_mkldnn=settings.ocr_enable_mkldnn,
         )
     )
     if settings.ocr_preload:

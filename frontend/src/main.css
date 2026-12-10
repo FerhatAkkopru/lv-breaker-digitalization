@@ -1,0 +1,215 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The selected menu entry gets a dark turquoise tint instead of the page background,
+   so it does not melt into the content area. A theme token, so it follows the theme. */
+ix-menu-item {
+  --ix-menu-item--background--primary--selected: var(--si-sys-color-background-accent-secondary-active);
+}
+
+/* The page background one step lighter than the theme's near-black, still darker than the menu. */
+body {
+  background-color: var(--si-sys-color-background-4);
+}
+
+.sign-in {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.sign-in__card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(22rem, 90vw);
+  padding: 2rem;
+  border-radius: var(--si-sys-sizing-border-radius-sm);
+  background-color: var(--si-sys-color-background-1);
+}
+
+/* --- pages ---------------------------------------------------------------------- */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.card {
+  padding: 1rem 1.25rem;
+  border-radius: var(--si-sys-sizing-border-radius-sm);
+  background-color: var(--si-sys-color-background-1);
+}
+
+.new-order {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.new-order__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.new-order__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* --- tables --------------------------------------------------------------------- */
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--si-sys-color-text-primary);
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--si-sys-color-border-1);
+}
+
+.data-table th {
+  font-weight: 600;
+  color: var(--si-sys-color-text-secondary);
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--si-sys-color-background-hover);
+}
+
+.data-table .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.muted {
+  color: var(--si-sys-color-text-secondary);
+}
+
+.data-table tr.clickable {
+  cursor: pointer;
+}
+
+.data-table a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.data-table a:hover,
+.data-table a:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- order page ----------------------------------------------------------------- */
+
+.order-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.add-panel {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.panel__header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.panel__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-list__item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--si-sys-color-border-1);
+}
+
+.conflict {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.device-list__link {
+  color: var(--si-sys-color-text-primary);
+  text-decoration: none;
+}
+
+.device-list__link:hover,
+.device-list__link:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- device page ---------------------------------------------------------------- */
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.photo-grid__image {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--si-sys-sizing-border-radius-sm);
+}
+
+.image-placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 4rem;
+  color: var(--si-sys-color-text-secondary);
+  background-color: var(--si-sys-color-background-1);
+}
+
+.warning-text {
+  color: var(--si-sys-color-text-warning, var(--si-sys-color-warning));
+}

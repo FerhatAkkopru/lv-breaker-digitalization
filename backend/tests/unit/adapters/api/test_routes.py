@@ -99,6 +99,25 @@ def test_health_needs_no_sign_in(client):
     assert client.get("/api/health").json() == {"status": "ok"}
 
 
+def test_me_names_the_signed_in_user_as_listed(client):
+    answer = client.get("/api/me", headers={"Authorization": "Demo ALI"})
+    assert answer.status_code == 200
+    assert answer.json() == {"name": "ali"}
+
+
+def test_me_without_sign_in_is_401(client):
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me", headers={"Authorization": "Demo nobody"}).status_code == 401
+
+
+def test_openapi_documents_the_error_shape_instead_of_fastapis_own(client):
+    schema = client.get("/openapi.json").json()
+    assert "ErrorResponse" in schema["components"]["schemas"]
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+    create = schema["paths"]["/api/orders"]["post"]["responses"]
+    assert create["422"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ErrorResponse"}
+
+
 def test_everything_else_needs_sign_in(client):
     response = client.get("/api/orders")
     assert response.status_code == 401
