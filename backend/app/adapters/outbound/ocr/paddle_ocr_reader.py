@@ -25,14 +25,29 @@ from app.core.ports.ocr_reader import DetectedField
 TextRecognizer = Callable[[np.ndarray], list[Line]]
 
 
-class PaddleTextRecognizer:
-    """Reads every text line on an image with PaddleOCR, using the settings from the experiment."""
+DEFAULT_DETECTION_MODEL = "PP-OCRv6_medium_det"  # the models measured in the experiment
+DEFAULT_RECOGNITION_MODEL = "PP-OCRv6_medium_rec"
 
-    def __init__(self) -> None:
+
+class PaddleTextRecognizer:
+    """Reads every text line on an image with PaddleOCR.
+
+    The models are chosen by name, so a newer PaddleOCR model can be tried by changing a setting;
+    a model fine-tuned on our own labels can be used by giving its folder instead of a name.
+    """
+
+    def __init__(
+        self,
+        detection_model: str = DEFAULT_DETECTION_MODEL,
+        recognition_model: str = DEFAULT_RECOGNITION_MODEL,
+        recognition_model_dir: str | None = None,
+    ) -> None:
         from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
 
         self._ocr = PaddleOCR(
-            lang="en",
+            text_detection_model_name=detection_model,
+            text_recognition_model_name=recognition_model,
+            text_recognition_model_dir=recognition_model_dir,
             use_doc_orientation_classify=False,  # photos are already upright (the storage applies EXIF)
             use_doc_unwarping=False,
             use_textline_orientation=False,

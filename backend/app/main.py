@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from app.adapters.inbound.api.app import create_app
 from app.adapters.inbound.api.services import Services
 from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
-from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader
+from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader, PaddleTextRecognizer
 from app.adapters.outbound.persistence.database import create_database_engine
 from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
@@ -58,7 +58,11 @@ def create() -> FastAPI:
     """Application factory for uvicorn (--factory): settings are read when the server starts."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env(os.environ)
-    ocr = PaddleOcrReader()
+    ocr = PaddleOcrReader(
+        recognizer_factory=lambda: PaddleTextRecognizer(
+            settings.ocr_detection_model, settings.ocr_recognition_model, settings.ocr_recognition_model_dir
+        )
+    )
     if settings.ocr_preload:
         # the server accepts requests only after this, so the first photo is as fast as the others;
         # the very first start downloads the models into the PADDLE_PDX_CACHE_HOME volume
