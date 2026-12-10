@@ -66,6 +66,12 @@ class InMemoryPhotoStorage:
     def load(self, stored_name: str) -> bytes:
         return self.files[stored_name]
 
+    def crop(self, stored_name: str, box) -> bytes:
+        return f"{stored_name}@{box}".encode()  # easy to recognise in a test
+
+    def delete(self, stored_name: str) -> None:
+        self.files.pop(stored_name, None)
+
 
 class FakeOcrReader:
     """Returns the detections prepared for each image."""
