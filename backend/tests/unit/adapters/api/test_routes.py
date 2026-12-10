@@ -5,6 +5,7 @@ fixed values, so no model and no database are needed. All values are made up.
 """
 
 from io import BytesIO
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,8 +17,9 @@ from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.domain.device_types import DeviceType
 from app.core.ports.ocr_reader import DetectedField
+from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
-from app.core.use_cases.read_device_photos import ReadDevicePhotos
+from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.view_orders import GetOrder, ListOrders
 from tests.unit.core.fakes import InMemoryOrderRepository
@@ -46,8 +48,23 @@ def jpeg(size=(200, 150)) -> bytes:
     return buffer.getvalue()
 
 
+class Client(TestClient):
+    """The API, plus `read_waiting()`, which does what the reading worker would do."""
+
+    orders: InMemoryOrderRepository
+    photos: LocalPhotoStorage
+
+    def read_waiting(self) -> None:
+        reader = ReadPhoto(self.orders, self.photos, OcrStandIn())
+        order = self.orders.get(ORDER)
+        for panel in order.panels.values():
+            for device in panel.devices:
+                for photo in device.photos_being_read:
+                    reader.execute(ORDER, device.id, photo.id)
+
+
 @pytest.fixture
-def client(tmp_path) -> TestClient:
+def client(tmp_path) -> Client:
     orders = InMemoryOrderRepository()
     photos = LocalPhotoStorage(tmp_path)
     services = Services(
@@ -59,12 +76,15 @@ def client(tmp_path) -> TestClient:
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
-        read_device_photos=ReadDevicePhotos(orders, photos, OcrStandIn()),
+        add_device_photos=AddDevicePhotos(orders, photos),
+        retry_photo_reading=RetryPhotoReading(orders),
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
     )
-    return TestClient(create_app(services))
+    client = Client(create_app(services))
+    client.orders, client.photos = orders, photos
+    return client
 
 
 def as_ali(etag: str) -> dict:
@@ -187,13 +207,22 @@ def test_change_from_an_old_screen_is_refused_and_says_who_changed_it(client):
 # --- photos and review ------------------------------------------------------------
 
 
-def test_uploaded_photos_are_read_and_each_reading_points_to_its_region(client):
+def test_upload_answers_at_once_with_the_photos_waiting_to_be_read(client):
     device_id, etag = order_with_device(client)
     response = upload(client, device_id, etag, jpeg(), jpeg())
 
-    assert response.status_code == 200
-    device = device_of(response.json())
-    assert len(device["photos"]) == 2
+    assert response.status_code == 202
+    photos = device_of(response.json())["photos"]
+    assert [(p["status"], p["error"]) for p in photos] == [("pending", None), ("pending", None)]
+
+
+def test_read_photos_show_their_readings_and_each_reading_points_to_its_region(client):
+    device_id, etag = order_with_device(client)
+    upload(client, device_id, etag, jpeg(), jpeg())
+    client.read_waiting()
+
+    device = device_of(client.get(f"/api/orders/{ORDER}", headers=ALI).json())
+    assert [p["status"] for p in device["photos"]] == ["read", "read"]
     assert device["fields_needing_review"] == ["id_no"]  # 0.70 confidence and no LLM
     id_reading = next(f for f in device["fields"] if f["name"] == "id_no")["readings"][0]
     assert id_reading["box"] == [10, 50, 190, 80]
@@ -229,9 +258,38 @@ def test_photo_names_the_storage_did_not_make_are_404(client):
     assert client.get("/api/photos/..%2F..%2Fetc%2Fpasswd", headers=ALI).status_code == 404
 
 
-def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
+def test_device_cannot_be_approved_while_its_photos_are_being_read(client):
     device_id, etag = order_with_device(client)
     etag = upload(client, device_id, etag, jpeg()).headers["ETag"]
+
+    refused = client.post(f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(etag))
+    assert refused.status_code == 409
+    assert (refused.json()["error"], refused.json()["details"]) == ("photos_being_read", {"count": 1})
+
+
+def test_a_photo_the_reader_gave_up_on_can_be_tried_again(client):
+    device_id, etag = order_with_device(client)
+    photo_id = device_of(upload(client, device_id, etag, jpeg()).json())["photos"][0]["id"]
+    FailPhotoReading(client.orders).execute(ORDER, UUID(device_id), UUID(photo_id), "OCR crashed")
+
+    current = client.get(f"/api/orders/{ORDER}", headers=ALI)
+    assert device_of(current.json())["photos"][0] | {"url": None} == {
+        "id": photo_id, "url": None, "status": "failed", "error": "OCR crashed"
+    }
+    url = f"/api/orders/{ORDER}/devices/{device_id}/photos/{photo_id}/retry"
+    retried = client.post(url, headers=as_ali(current.headers["ETag"]))
+
+    assert retried.status_code == 200
+    assert device_of(retried.json())["photos"][0]["status"] == "pending"
+    again = client.post(url, headers=as_ali(retried.headers["ETag"]))
+    assert (again.status_code, again.json()["error"]) == (409, "photo_not_failed")
+
+
+def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
+    device_id, etag = order_with_device(client)
+    upload(client, device_id, etag, jpeg())
+    client.read_waiting()
+    etag = client.get(f"/api/orders/{ORDER}", headers=ALI).headers["ETag"]
 
     refused = client.post(f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(etag))
     assert refused.status_code == 409

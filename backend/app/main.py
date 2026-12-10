@@ -27,7 +27,7 @@ from app.adapters.outbound.persistence.sql_reading_queue import SqlReadingQueue
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.ports.ocr_reader import OcrReader
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
-from app.core.use_cases.read_device_photos import ReadDevicePhotos
+from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
@@ -35,11 +35,10 @@ from app.core.use_cases.view_orders import GetOrder, ListOrders
 from app.settings import Settings
 
 
-def build_services(settings: Settings, *, ocr: OcrReader | None = None) -> Services:
-    """Wire the real adapters into the use cases. `ocr` lets a test replace PaddleOCR."""
+def build_services(settings: Settings) -> Services:
+    """Wire the real adapters into the API's use cases. The API never runs OCR: the reading worker does."""
     orders = SqlOrderRepository(create_database_engine(settings.database_url))
     photos = LocalPhotoStorage(settings.photo_dir, max_bytes=settings.photo_max_bytes, max_side=settings.photo_max_side)
-    reader = ocr or PaddleOcrReader()  # models load on the first upload, not at start-up
 
     return Services(
         authenticator=DemoAuthenticator(list(settings.demo_users)),
@@ -50,9 +49,8 @@ def build_services(settings: Settings, *, ocr: OcrReader | None = None) -> Servi
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
-        read_device_photos=ReadDevicePhotos(
-            orders, photos, reader, vision=None, threshold=settings.ocr_confidence_threshold  # LLM comes on day 6
-        ),
+        add_device_photos=AddDevicePhotos(orders, photos),
+        retry_photo_reading=RetryPhotoReading(orders),
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
@@ -90,10 +88,4 @@ def create() -> FastAPI:
     """Application factory for uvicorn (--factory): settings are read when the server starts."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env(os.environ)
-    ocr = build_ocr(settings)
-    if settings.ocr_preload:
-        # the server accepts requests only after this, so the first photo is as fast as the others;
-        # the very first start downloads the models into the PADDLE_PDX_CACHE_HOME volume
-        logging.getLogger(__name__).info("loading OCR models")
-        ocr.warm_up()
-    return create_app(build_services(settings, ocr=ocr))
+    return create_app(build_services(settings))

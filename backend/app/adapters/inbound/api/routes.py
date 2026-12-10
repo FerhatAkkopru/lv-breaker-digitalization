@@ -123,7 +123,7 @@ def add_device(
     return schemas.CreatedDeviceResponse(id=device_id, order=_current(services, response, order_no))
 
 
-@router.post("/orders/{order_no}/devices/{device_id}/photos", tags=["devices"])
+@router.post("/orders/{order_no}/devices/{device_id}/photos", tags=["devices"], status_code=202)
 def upload_photos(
     order_no: str,
     device_id: UUID,
@@ -141,7 +141,24 @@ def upload_photos(
         if len(data) > services.photo_max_bytes:
             raise InvalidPhoto(f"larger than {services.photo_max_bytes // (1024 * 1024)} MB")
         images.append(data)
-    services.read_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
+    # 202: the photos are stored and queued; the reading worker reads them shortly after.
+    # The answer shows them as "pending"; the screen asks again until they are read.
+    services.add_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry", tags=["devices"])
+def retry_photo(
+    order_no: str,
+    device_id: UUID,
+    photo_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Queue a photo the reader gave up on for another try."""
+    services.retry_photo_reading.execute(order_no, device_id, photo_id, user=user, expected_version=version)
     return _current(services, response, order_no)
 
 

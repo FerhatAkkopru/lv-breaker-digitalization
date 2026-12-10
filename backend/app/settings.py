@@ -22,7 +22,6 @@ class Settings:
     photo_max_bytes: int = 40 * 1024 * 1024
     photo_max_side: int = 4000
     photos_per_upload: int = 5
-    ocr_preload: bool = False  # load OCR models at start-up (on in Docker; off locally so --reload stays fast)
     ocr_detection_model: str = "PP-OCRv6_medium_det"
     ocr_recognition_model: str = "PP-OCRv6_medium_rec"
     ocr_recognition_model_dir: str | None = None  # a fine-tuned model on disk, used instead of the named one
@@ -41,7 +40,6 @@ class Settings:
             photo_max_bytes=_number(env, "PHOTO_MAX_MB", 40, int, 1, 200) * 1024 * 1024,
             photo_max_side=_number(env, "PHOTO_MAX_SIDE", 4000, int, 500, 20000),
             photos_per_upload=_number(env, "PHOTOS_PER_UPLOAD", 5, int, 1, 50),
-            ocr_preload=_flag(env, "OCR_PRELOAD", False),
             ocr_detection_model=env.get("OCR_DETECTION_MODEL", "").strip() or "PP-OCRv6_medium_det",
             ocr_recognition_model=env.get("OCR_RECOGNITION_MODEL", "").strip() or "PP-OCRv6_medium_rec",
             ocr_recognition_model_dir=env.get("OCR_RECOGNITION_MODEL_DIR", "").strip() or None,
