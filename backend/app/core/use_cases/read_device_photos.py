@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 from app.core.domain.entities import Device, Photo
 from app.core.domain.errors import DeviceAlreadyApproved
-from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Reading, Source
+from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Box, Reading, Source
 from app.core.ports.ocr_reader import OcrReader
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.photo_storage import PhotoStorage
@@ -27,6 +27,7 @@ class _Crop:
     photo_id: UUID
     confidence: float
     image: bytes
+    box: Box | None
 
 
 class ReadDevicePhotos:
@@ -44,8 +45,16 @@ class ReadDevicePhotos:
         self._vision = vision
         self._threshold = threshold
 
-    def execute(self, order_no: str, device_id: UUID, images: list[bytes]) -> Device:
-        order = get_order(self._orders, order_no)
+    def execute(
+        self,
+        order_no: str,
+        device_id: UUID,
+        images: list[bytes],
+        *,
+        user: str,
+        expected_version: int | None = None,
+    ) -> Device:
+        order = get_order(self._orders, order_no, expected_version)  # checked before anything is stored
         device = order.device(device_id)
         if device.is_approved:  # check before storing anything
             raise DeviceAlreadyApproved()
@@ -63,6 +72,7 @@ class ReadDevicePhotos:
         if self._vision is not None:
             self._ask_second_opinion(self._vision, device, photos, crops)
 
+        order.record_change(user)
         self._orders.save(order)
         return device
 
@@ -70,10 +80,12 @@ class ReadDevicePhotos:
         for detected in self._ocr.read(data, device.device_type):
             if detected.name not in device.fields:
                 continue  # the adapter returned a field this device type does not have
-            reading = Reading(detected.value, Source.OCR, photo.id, detected.confidence, detected.corrected)
+            reading = Reading(
+                detected.value, Source.OCR, photo.id, detected.confidence, detected.corrected, detected.box
+            )
             device.add_reading(detected.name, reading, threshold=self._threshold)
             if detected.crop:
-                crops.setdefault(detected.name, []).append(_Crop(photo.id, detected.confidence, detected.crop))
+                crops.setdefault(detected.name, []).append(_Crop(photo.id, detected.confidence, detected.crop, detected.box))
 
     def _ask_second_opinion(
         self, vision: VisionReader, device: Device, photos: list[tuple[Photo, bytes]], crops: dict[str, list[_Crop]]
@@ -81,12 +93,13 @@ class ReadDevicePhotos:
         for name in device.fields_needing_review:
             if name in crops:
                 best = max(crops[name], key=lambda crop: crop.confidence)
-                candidates = [(best.photo_id, best.image)]
+                candidates = [(best.photo_id, best.image, best.box)]
             else:
-                candidates = [(photo.id, data) for photo, data in photos]
+                candidates = [(photo.id, data, None) for photo, data in photos]  # whole photo: no box
 
-            for photo_id, image in candidates:
+            for photo_id, image, box in candidates:
                 value = vision.read_field(image, device.spec.field(name))
                 if value and value.strip():
-                    device.add_reading(name, Reading(value.strip(), Source.LLM, photo_id), threshold=self._threshold)
+                    reading = Reading(value.strip(), Source.LLM, photo_id, box=box)
+                    device.add_reading(name, reading, threshold=self._threshold)
                     break

@@ -6,6 +6,7 @@ import pytest
 
 from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import (
+    ConcurrentModification,
     DeviceAlreadyApproved,
     DeviceNotReviewed,
     InvalidPhoto,
@@ -38,8 +39,8 @@ VALUES = {
 }
 
 
-def detected(name, confidence=0.99, value=None, crop=None, corrected=False) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, corrected, crop)
+def detected(name, confidence=0.99, value=None, crop=None, corrected=False, box=None) -> DetectedField:
+    return DetectedField(name, value or VALUES[name], confidence, corrected, crop, box)
 
 
 # front photo: ID, In and yellow label; side photo: MLFB and options
@@ -60,15 +61,15 @@ def storage():
 
 
 def setup_device(orders) -> UUID:
-    CreateOrder(orders).execute(ORDER_NO, customer="Test customer", cubicle_type="Test type")
-    AddPanel(orders).execute(ORDER_NO, 1)
-    return AddDevice(orders).execute(ORDER_NO, 1, DeviceType.CIRCUIT_BREAKER)
+    CreateOrder(orders).execute(ORDER_NO, customer="Test customer", cubicle_type="Test type", user="tester")
+    AddPanel(orders).execute(ORDER_NO, 1, user="tester")
+    return AddDevice(orders).execute(ORDER_NO, 1, DeviceType.CIRCUIT_BREAKER, user="tester")
 
 
 def read(orders, storage, ocr_detections, vision=None, images=(FRONT, SIDE)):
     device_id = setup_device(orders)
     use_case = ReadDevicePhotos(orders, storage, FakeOcrReader(ocr_detections), vision)
-    use_case.execute(ORDER_NO, device_id, list(images))
+    use_case.execute(ORDER_NO, device_id, list(images), user="tester")
     return device_id, orders.get(ORDER_NO).device(device_id)
 
 
@@ -76,20 +77,20 @@ def read(orders, storage, ocr_detections, vision=None, images=(FRONT, SIDE)):
 
 
 def test_order_number_must_be_unique(orders):
-    CreateOrder(orders).execute(ORDER_NO)
+    CreateOrder(orders).execute(ORDER_NO, user="tester")
     with pytest.raises(OrderAlreadyExists):
-        CreateOrder(orders).execute(ORDER_NO)
+        CreateOrder(orders).execute(ORDER_NO, user="tester")
 
 
 def test_unknown_order_raises(orders):
     with pytest.raises(OrderNotFound):
-        AddPanel(orders).execute(ORDER_NO, 1)
+        AddPanel(orders).execute(ORDER_NO, 1, user="tester")
 
 
 def test_panel_can_be_marked_empty(orders):
-    CreateOrder(orders).execute(ORDER_NO)
-    AddPanel(orders).execute(ORDER_NO, 3)
-    MarkPanelEmpty(orders).execute(ORDER_NO, 3)
+    CreateOrder(orders).execute(ORDER_NO, user="tester")
+    AddPanel(orders).execute(ORDER_NO, 3, user="tester")
+    MarkPanelEmpty(orders).execute(ORDER_NO, 3, user="tester")
     assert orders.get(ORDER_NO).panel(3).no_devices
 
 
@@ -122,7 +123,7 @@ def test_an_invalid_photo_rejects_the_whole_upload(orders):
     device_id = setup_device(orders)
     use_case = ReadDevicePhotos(orders, InMemoryPhotoStorage(clean), FakeOcrReader(STRONG_OCR))
     with pytest.raises(InvalidPhoto):
-        use_case.execute(ORDER_NO, device_id, [FRONT, b"not-an-image"])
+        use_case.execute(ORDER_NO, device_id, [FRONT, b"not-an-image"], user="tester")
 
     assert orders.get(ORDER_NO).device(device_id).photos == []  # nothing from this upload was saved
 
@@ -191,7 +192,7 @@ def test_photos_of_an_approved_device_are_refused_before_anything_is_stored(orde
 
     use_case = ReadDevicePhotos(orders, storage, FakeOcrReader(STRONG_OCR))
     with pytest.raises(DeviceAlreadyApproved):
-        use_case.execute(ORDER_NO, device_id, [FRONT])
+        use_case.execute(ORDER_NO, device_id, [FRONT], user="tester")
     assert len(storage.files) == stored_before
 
 
@@ -216,5 +217,96 @@ def test_full_flow_weak_field_blocks_approval_until_confirmed(orders, storage):
 def test_reopened_device_leaves_the_report_until_approved_again(orders, storage):
     device_id, _ = read(orders, storage, STRONG_OCR)
     ApproveDevice(orders).execute(ORDER_NO, device_id, "tester")
-    ReopenDevice(orders).execute(ORDER_NO, device_id)
+    ReopenDevice(orders).execute(ORDER_NO, device_id, user="tester")
     assert not orders.get(ORDER_NO).is_ready_for_report
+
+
+# --- decisions made on an old screen --------------------------------------
+
+
+def test_change_based_on_the_current_version_is_accepted(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    seen = orders.get(ORDER_NO).version
+
+    ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1000A", "tester", expected_version=seen)
+
+    assert orders.get(ORDER_NO).device(device_id).fields["in_rating"].confirmed_by == "tester"
+
+
+def test_change_based_on_an_old_screen_is_refused_and_nothing_is_written(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    seen_by_alice = orders.get(ORDER_NO).version
+
+    ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1250A", "bob")  # Bob saves in between
+
+    with pytest.raises(ConcurrentModification):
+        ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1000A", "alice", expected_version=seen_by_alice)
+    assert orders.get(ORDER_NO).device(device_id).fields["in_rating"].value == "1250A"
+
+
+def test_photos_sent_from_an_old_screen_are_refused_before_anything_is_stored(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    stale = orders.get(ORDER_NO).version - 1
+    stored_before = len(storage.files)
+
+    with pytest.raises(ConcurrentModification):
+        ReadDevicePhotos(orders, storage, FakeOcrReader(STRONG_OCR)).execute(
+            ORDER_NO, device_id, [FRONT], user="tester", expected_version=stale
+        )
+    assert len(storage.files) == stored_before
+
+
+# --- who changed the order last --------------------------------------------
+
+
+def test_every_change_records_who_made_it(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    assert orders.get(ORDER_NO).last_changed_by == "tester"
+
+    ApproveDevice(orders).execute(ORDER_NO, device_id, "ali")
+
+    order = orders.get(ORDER_NO)
+    assert order.last_changed_by == "ali"
+    assert order.last_changed_at is not None
+
+
+def test_refusal_says_who_changed_the_order_in_between(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    seen_by_ayse = orders.get(ORDER_NO).version
+    ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1250A", "ali")
+
+    with pytest.raises(ConcurrentModification) as error:
+        ConfirmField(orders).execute(ORDER_NO, device_id, "in_rating", "1000A", "ayse", expected_version=seen_by_ayse)
+
+    assert error.value.changed_by == "ali"
+    assert "changed by ali at" in str(error.value)
+
+
+# --- where on the photo a value was read -----------------------------------
+
+ID_BOX = (10, 20, 300, 60)
+
+
+def test_ocr_reading_keeps_the_region_it_was_read_from(orders, storage):
+    ocr = {**STRONG_OCR, FRONT: [detected("id_no", box=ID_BOX), detected("in_rating"), detected("yellow_label")]}
+    _, device = read(orders, storage, ocr)
+    assert device.fields["id_no"].readings[0].box == ID_BOX
+
+
+def test_llm_reading_on_a_crop_points_to_the_same_region(orders, storage):
+    ocr = {**STRONG_OCR, FRONT: [detected("id_no", 0.70, crop=ID_CROP, box=ID_BOX), detected("in_rating"), detected("yellow_label")]}
+    vision = FakeVisionReader({(ID_CROP, "id_no"): VALUES["id_no"]})
+
+    _, device = read(orders, storage, ocr, vision)
+
+    llm_reading = next(r for r in device.fields["id_no"].readings if r.source is Source.LLM)
+    assert llm_reading.box == ID_BOX
+
+
+def test_llm_reading_on_the_whole_photo_has_no_region(orders, storage):
+    ocr = {FRONT: [detected("id_no"), detected("yellow_label")], SIDE: [detected("mlfb"), detected("mlfb_options")]}
+    vision = FakeVisionReader({(FRONT, "in_rating"): VALUES["in_rating"]})
+
+    _, device = read(orders, storage, ocr, vision)
+
+    assert device.fields["in_rating"].readings[0].box is None

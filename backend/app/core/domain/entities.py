@@ -6,6 +6,7 @@ reaches the report, so a low-confidence reading cannot be saved as final by itse
 """
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
@@ -138,10 +139,15 @@ class Order:
     cubicle_type: str = ""
     panels: dict[int, Panel] = field(default_factory=dict)
     version: int = 0  # set by the repository on every save, used to detect two people saving at once
+    last_changed_by: str | None = None  # who made the latest change, shown on the screen
+    last_changed_at: datetime | None = None  # set by the repository when it saves
 
     def __post_init__(self) -> None:
         if not formats.is_valid_order_number(self.order_no):
             raise InvalidOrderNumber(self.order_no)
+
+    def record_change(self, user: str) -> None:
+        self.last_changed_by = user
 
     @property
     def incomplete_panels(self) -> list[int]:

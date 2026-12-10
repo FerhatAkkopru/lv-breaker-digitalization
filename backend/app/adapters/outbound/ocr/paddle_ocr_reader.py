@@ -6,8 +6,9 @@ Steps for one photo:
 3. find the breaker fields among those lines (breaker_fields.py),
 4. cut out the region each value was read from, so the vision LLM can look at just that field.
 
-PaddleOCR is created on first use: loading its models takes a few seconds and needs the model
-files, which unit tests do not have. Tests pass their own text recognizer instead.
+PaddleOCR is created on first use, or at start-up through warm_up(): loading its models takes a few
+seconds and, the very first time, downloads them (into PADDLE_PDX_CACHE_HOME). Unit tests pass
+their own text recognizer instead.
 """
 
 import threading
@@ -24,14 +25,29 @@ from app.core.ports.ocr_reader import DetectedField
 TextRecognizer = Callable[[np.ndarray], list[Line]]
 
 
-class PaddleTextRecognizer:
-    """Reads every text line on an image with PaddleOCR, using the settings from the experiment."""
+DEFAULT_DETECTION_MODEL = "PP-OCRv6_medium_det"  # the models measured in the experiment
+DEFAULT_RECOGNITION_MODEL = "PP-OCRv6_medium_rec"
 
-    def __init__(self) -> None:
+
+class PaddleTextRecognizer:
+    """Reads every text line on an image with PaddleOCR.
+
+    The models are chosen by name, so a newer PaddleOCR model can be tried by changing a setting;
+    a model fine-tuned on our own labels can be used by giving its folder instead of a name.
+    """
+
+    def __init__(
+        self,
+        detection_model: str = DEFAULT_DETECTION_MODEL,
+        recognition_model: str = DEFAULT_RECOGNITION_MODEL,
+        recognition_model_dir: str | None = None,
+    ) -> None:
         from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
 
         self._ocr = PaddleOCR(
-            lang="en",
+            text_detection_model_name=detection_model,
+            text_recognition_model_name=recognition_model,
+            text_recognition_model_dir=recognition_model_dir,
             use_doc_orientation_classify=False,  # photos are already upright (the storage applies EXIF)
             use_doc_unwarping=False,
             use_textline_orientation=False,
@@ -46,10 +62,27 @@ class PaddleTextRecognizer:
 
 
 class PaddleOcrReader:
-    def __init__(self, recognizer: TextRecognizer | None = None, crop_padding: int = 8):
+    def __init__(
+        self,
+        recognizer: TextRecognizer | None = None,
+        crop_padding: int = 8,
+        *,
+        recognizer_factory: Callable[[], TextRecognizer] = PaddleTextRecognizer,
+    ):
         self._recognizer = recognizer
+        self._recognizer_factory = recognizer_factory
         self._crop_padding = crop_padding
         self._lock = threading.Lock()  # one PaddleOCR instance is not safe to use from two threads at once
+
+    def warm_up(self) -> None:
+        """Load (and if needed download) the models now, so the first photo is not the slow one."""
+        with self._lock:
+            self._ensure_recognizer()
+
+    def _ensure_recognizer(self) -> TextRecognizer:
+        if self._recognizer is None:
+            self._recognizer = self._recognizer_factory()
+        return self._recognizer
 
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         if device_type is not DeviceType.CIRCUIT_BREAKER:
@@ -60,28 +93,35 @@ class PaddleOcrReader:
             raise InvalidPhoto("could not be decoded for OCR")
 
         with self._lock:
-            if self._recognizer is None:
-                self._recognizer = PaddleTextRecognizer()
-            lines = self._recognizer(pixels)
+            lines = self._ensure_recognizer()(pixels)
 
-        return [
-            DetectedField(
-                name=name,
-                value=extraction.value,
-                confidence=extraction.score,
-                corrected=extraction.corrected,
-                crop=self._crop(pixels, extraction.box),
+        detected = []
+        for name, extraction in extract_all(lines).items():
+            if extraction is None:
+                continue
+            region = self._padded(pixels, extraction.box)
+            detected.append(
+                DetectedField(
+                    name=name,
+                    value=extraction.value,
+                    confidence=extraction.score,
+                    corrected=extraction.corrected,
+                    crop=self._crop(pixels, region) if region else None,
+                    box=region,  # the same region the crop shows
+                )
             )
-            for name, extraction in extract_all(lines).items()
-            if extraction is not None
-        ]
+        return detected
 
-    def _crop(self, pixels: np.ndarray, box: Box) -> bytes | None:
+    def _padded(self, pixels: np.ndarray, box: Box) -> Box | None:
+        """The box plus padding, clipped to the photo; None if nothing is left."""
         height, width = pixels.shape[:2]
         pad = self._crop_padding
         x1, y1 = max(box[0] - pad, 0), max(box[1] - pad, 0)
         x2, y2 = min(box[2] + pad, width), min(box[3] + pad, height)
-        if x2 <= x1 or y2 <= y1:
-            return None
+        return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
+
+    @staticmethod
+    def _crop(pixels: np.ndarray, region: Box) -> bytes | None:
+        x1, y1, x2, y2 = region
         ok, encoded = cv2.imencode(".jpg", pixels[y1:y2, x1:x2])
         return encoded.tobytes() if ok else None

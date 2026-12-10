@@ -13,13 +13,14 @@ else saved in between, ConcurrentModification is raised instead of silently over
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, delete, func, insert, select, update
+from sqlalchemy import Connection, Engine, delete, distinct, func, insert, select, update
 
 from app.adapters.outbound.persistence.tables import devices, fields, orders, panels, photos
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo
 from app.core.domain.errors import ConcurrentModification
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
+from app.core.ports.order_repository import OrderSummary
 
 
 class SqlOrderRepository:
@@ -33,7 +34,14 @@ class SqlOrderRepository:
             row = conn.execute(select(orders).where(orders.c.order_no == order_no)).one_or_none()
             if row is None:
                 return None
-            order = Order(row.order_no, row.customer, row.cubicle_type, version=row.version)
+            order = Order(
+                row.order_no,
+                row.customer,
+                row.cubicle_type,
+                version=row.version,
+                last_changed_by=row.updated_by,
+                last_changed_at=row.updated_at,
+            )
             for panel in self._load_panels(conn, order_no):
                 order.panels[panel.number] = panel
             return order
@@ -79,32 +87,78 @@ class SqlOrderRepository:
             Panel(p.number, devices=devices_by_panel.get(p.id, []), no_devices=p.no_devices) for p in panel_rows
         ]
 
+    def list_summaries(self) -> list[OrderSummary]:
+        # One query with counts; the order's devices and readings are not loaded for the list.
+        query = (
+            select(
+                orders.c.order_no,
+                orders.c.customer,
+                orders.c.cubicle_type,
+                orders.c.updated_by,
+                orders.c.updated_at,
+                func.count(distinct(panels.c.id)).label("panel_count"),
+                func.count(devices.c.id).label("device_count"),
+                func.count(devices.c.id).filter(devices.c.status == DeviceStatus.APPROVED.value).label("approved"),
+            )
+            .select_from(orders.outerjoin(panels).outerjoin(devices))
+            .group_by(orders.c.order_no)
+            .order_by(orders.c.updated_at.desc())
+        )
+        with self._engine.connect() as conn:
+            return [
+                OrderSummary(
+                    order_no=row.order_no,
+                    customer=row.customer,
+                    cubicle_type=row.cubicle_type,
+                    panel_count=row.panel_count,
+                    device_count=row.device_count,
+                    approved_device_count=row.approved,
+                    last_changed_by=row.updated_by,
+                    last_changed_at=row.updated_at,
+                )
+                for row in conn.execute(query)
+            ]
+
     # --- save -------------------------------------------------------------
 
     def save(self, order: Order) -> None:
         with self._engine.begin() as conn:  # one transaction: all or nothing
-            stored_version = conn.execute(
-                select(orders.c.version).where(orders.c.order_no == order.order_no).with_for_update()
-            ).scalar_one_or_none()
+            stored = conn.execute(
+                select(orders.c.version, orders.c.updated_by, orders.c.updated_at)
+                .where(orders.c.order_no == order.order_no)
+                .with_for_update()
+            ).one_or_none()
 
-            if (stored_version or 0) != order.version:
-                raise ConcurrentModification(order.order_no)
+            if (stored.version if stored else 0) != order.version:
+                raise ConcurrentModification(
+                    order.order_no, stored.updated_by if stored else None, stored.updated_at if stored else None
+                )
 
             new_version = order.version + 1
-            values = {"customer": order.customer, "cubicle_type": order.cubicle_type, "version": new_version}
-            if stored_version is None:
-                conn.execute(insert(orders).values(order_no=order.order_no, **values))
+            values = {
+                "customer": order.customer,
+                "cubicle_type": order.cubicle_type,
+                "version": new_version,
+                "updated_by": order.last_changed_by,
+                "updated_at": func.now(),
+            }
+            if stored is None:
+                saved_at = conn.execute(
+                    insert(orders).values(order_no=order.order_no, **values).returning(orders.c.updated_at)
+                ).scalar_one()
             else:
-                conn.execute(
+                saved_at = conn.execute(
                     update(orders)
                     .where(orders.c.order_no == order.order_no)
-                    .values(**values, updated_at=func.now())
-                )
+                    .values(**values)
+                    .returning(orders.c.updated_at)
+                ).scalar_one()
                 conn.execute(delete(panels).where(panels.c.order_no == order.order_no))
 
             self._insert_panels(conn, order)
 
         order.version = new_version  # only after the commit succeeded
+        order.last_changed_at = saved_at
 
     def _insert_panels(self, conn: Connection, order: Order) -> None:
         for panel in order.panels.values():
@@ -151,6 +205,7 @@ def _field_to_row(device: Device, field: Field) -> dict[str, Any]:
                 "photo_id": str(r.photo_id) if r.photo_id else None,
                 "confidence": r.confidence,
                 "corrected": r.corrected,
+                "box": list(r.box) if r.box else None,
             }
             for r in field.readings
         ],
@@ -167,6 +222,7 @@ def _field_from_row(empty: Field, row: Any) -> Field:
                 photo_id=UUID(r["photo_id"]) if r["photo_id"] else None,
                 confidence=r["confidence"],
                 corrected=r["corrected"],
+                box=tuple(r["box"]) if r.get("box") else None,  # rows saved before boxes existed have none
             )
             for r in row.readings
         ],

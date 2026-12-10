@@ -17,6 +17,8 @@ from app.core.domain.errors import InvalidFieldValue, MissingRequiredValue
 
 DEFAULT_CONFIDENCE_THRESHOLD = 0.95
 
+Box = tuple[int, int, int, int]  # x1, y1, x2, y2 in pixels on the stored photo
+
 
 class Source(StrEnum):
     OCR = "ocr"
@@ -38,6 +40,7 @@ class Reading:
     photo_id: UUID | None = None
     confidence: float | None = None  # LLMs do not give a comparable confidence
     corrected: bool = False  # the OCR adapter had to change characters to fit the format
+    box: Box | None = None  # the region of the photo the value was read from; None = the whole photo
 
 
 @dataclass

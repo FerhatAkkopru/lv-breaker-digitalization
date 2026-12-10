@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.core.domain.device_types import DeviceType
+from app.core.domain.fields import Box
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,7 @@ class DetectedField:
     confidence: float
     corrected: bool  # characters were changed to fit the format (O -> 0 etc.)
     crop: bytes | None  # the image region the value was read from, for a second opinion
+    box: Box | None = None  # where that region is on the photo, so the screen can show it next to the photo
 
 
 class OcrReader(Protocol):

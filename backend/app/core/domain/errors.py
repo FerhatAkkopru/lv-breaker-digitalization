@@ -1,5 +1,7 @@
 """Errors raised when a business rule is broken."""
 
+from datetime import UTC, datetime
+
 
 class DomainError(Exception):
     """Base class for every business rule violation."""
@@ -90,9 +92,13 @@ class DeviceNotFound(DomainError):
 
 
 class ConcurrentModification(DomainError):
-    def __init__(self, order_no: str):
-        super().__init__(f"order {order_no} was changed by someone else; reload it and try again")
+    def __init__(self, order_no: str, changed_by: str | None = None, changed_at: datetime | None = None):
+        who = f" by {changed_by}" if changed_by else " by someone else"
+        when = f" at {changed_at.astimezone(UTC):%H:%M} UTC" if changed_at else ""  # the screen shows local time
+        super().__init__(f"order {order_no} was changed{who}{when}; reload it and try again")
         self.order_no = order_no
+        self.changed_by = changed_by
+        self.changed_at = changed_at
 
 
 class InvalidPhoto(DomainError):
@@ -107,3 +113,9 @@ class PhotoNotFound(DomainError):
     def __init__(self, stored_name: str):
         super().__init__(f"no stored photo named {stored_name!r}")
         self.stored_name = stored_name
+
+
+class NotAuthenticated(DomainError):
+    def __init__(self, reason: str = "sign in first"):
+        super().__init__(reason)
+        self.reason = reason

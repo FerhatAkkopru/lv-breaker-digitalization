@@ -5,6 +5,31 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+### Added
+- REST API with FastAPI: orders, panels, devices, photo upload and reading, field confirmation,
+  device approval and reopening, photos and crops; interactive documentation at `/docs`
+- Changes made on an outdated view of an order are refused: every answer carries the order version as an
+  `ETag`, every change must send it in `If-Match` (`412` when outdated, `428` when missing)
+- Each order records who changed it last and when
+- Demo sign-in behind an authenticator port (`Authorization: Demo <name>`)
+- Every reading keeps the region of the photo it came from, so the screen can show a crop next to the value
+- Order summaries with panel, device and approval counts for the order list
+- Domain errors mapped to HTTP answers with one error shape; unexpected errors hide internals
+- Settings read from the environment, with limits and the OCR threshold configurable
+- OCR models chosen by setting, optionally loaded at start-up
+- Backend Docker image with the OCR models baked in, running as an unprivileged user
+- Docker Compose runs migrations once, then the backend, after the database is healthy
+- Make targets for running the system, migrations, undoing migrations, backups and restores,
+  and a check that every migration can be undone
+- Migration adding `updated_by` to orders
+
+### Changed
+- Photos larger than the limit are scaled down to 4000 px on the long side instead of being refused
+- The database container receives only the PostgreSQL settings instead of the whole `.env`
+- README: running with Docker, settings, API overview, use of AI
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

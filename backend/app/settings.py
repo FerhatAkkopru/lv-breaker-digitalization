@@ -1,0 +1,75 @@
+"""Settings read from the environment (.env locally, the container environment in Docker).
+
+Every number that may need tuning lives here instead of in the code, with a default that
+matches what was measured or decided so far.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class SettingsError(ValueError):
+    """A setting is missing or cannot be read; the message names it."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    photo_dir: Path
+    demo_users: tuple[str, ...]
+    ocr_confidence_threshold: float = 0.95  # from the OCR experiment, see README
+    photo_max_bytes: int = 40 * 1024 * 1024
+    photo_max_side: int = 4000
+    photos_per_upload: int = 5
+    ocr_preload: bool = False  # load OCR models at start-up (on in Docker; off locally so --reload stays fast)
+    ocr_detection_model: str = "PP-OCRv6_medium_det"
+    ocr_recognition_model: str = "PP-OCRv6_medium_rec"
+    ocr_recognition_model_dir: str | None = None  # a fine-tuned model on disk, used instead of the named one
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "Settings":
+        return cls(
+            database_url=_required(env, "DATABASE_URL"),
+            photo_dir=Path(env.get("PHOTO_DIR", "../data/photos")),
+            demo_users=tuple(name.strip() for name in env.get("DEMO_USERS", "ali,ayse").split(",") if name.strip()),
+            ocr_confidence_threshold=_number(env, "OCR_CONFIDENCE_THRESHOLD", 0.95, float, 0.0, 1.0),
+            photo_max_bytes=_number(env, "PHOTO_MAX_MB", 40, int, 1, 200) * 1024 * 1024,
+            photo_max_side=_number(env, "PHOTO_MAX_SIDE", 4000, int, 500, 20000),
+            photos_per_upload=_number(env, "PHOTOS_PER_UPLOAD", 5, int, 1, 50),
+            ocr_preload=_flag(env, "OCR_PRELOAD", False),
+            ocr_detection_model=env.get("OCR_DETECTION_MODEL", "").strip() or "PP-OCRv6_medium_det",
+            ocr_recognition_model=env.get("OCR_RECOGNITION_MODEL", "").strip() or "PP-OCRv6_medium_rec",
+            ocr_recognition_model_dir=env.get("OCR_RECOGNITION_MODEL_DIR", "").strip() or None,
+        )
+
+
+def _required(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise SettingsError(f"{name} is not set")
+    return value
+
+
+def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = env.get(name, "").strip().lower()
+    if raw == "":
+        return default
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise SettingsError(f"{name} must be true or false, got {raw!r}")
+
+
+def _number(env, name, default, kind, low, high):
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        raise SettingsError(f"{name} must be a {kind.__name__}, got {raw!r}") from None
+    if not low <= value <= high:
+        raise SettingsError(f"{name} must be between {low} and {high}, got {value}")
+    return value
