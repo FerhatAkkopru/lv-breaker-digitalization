@@ -1,6 +1,7 @@
 """In-memory stand-ins for the ports, so use cases can be tested without OCR, an LLM or a database."""
 
 import copy
+from datetime import UTC, datetime
 from collections.abc import Callable
 
 from app.core.domain.device_types import DeviceType, FieldSpec
@@ -28,6 +29,7 @@ class InMemoryOrderRepository:
         if (stored.version if stored else 0) != order.version:
             raise ConcurrentModification(order.order_no)
         order.version += 1
+        order.last_changed_at = datetime.now(UTC)
         self._orders[order.order_no] = copy.deepcopy(order)
         self.save_count += 1
 

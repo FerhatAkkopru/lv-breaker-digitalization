@@ -45,7 +45,13 @@ class ReadDevicePhotos:
         self._threshold = threshold
 
     def execute(
-        self, order_no: str, device_id: UUID, images: list[bytes], *, expected_version: int | None = None
+        self,
+        order_no: str,
+        device_id: UUID,
+        images: list[bytes],
+        *,
+        user: str,
+        expected_version: int | None = None,
     ) -> Device:
         order = get_order(self._orders, order_no, expected_version)  # checked before anything is stored
         device = order.device(device_id)
@@ -65,6 +71,7 @@ class ReadDevicePhotos:
         if self._vision is not None:
             self._ask_second_opinion(self._vision, device, photos, crops)
 
+        order.record_change(user)
         self._orders.save(order)
         return device
 

@@ -14,5 +14,5 @@ def get_order(orders: OrderRepository, order_no: str, expected_version: int | No
     if order is None:
         raise OrderNotFound(order_no)
     if expected_version is not None and order.version != expected_version:
-        raise ConcurrentModification(order_no)
+        raise ConcurrentModification(order_no, order.last_changed_by, order.last_changed_at)
     return order

@@ -13,10 +13,11 @@ class CreateOrder:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, customer: str = "", cubicle_type: str = "") -> Order:
+    def execute(self, order_no: str, customer: str = "", cubicle_type: str = "", *, user: str) -> Order:
         if self._orders.get(order_no) is not None:
             raise OrderAlreadyExists(order_no)
         order = Order(order_no, customer, cubicle_type)
+        order.record_change(user)
         self._orders.save(order)
         return order
 
@@ -25,9 +26,10 @@ class AddPanel:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, number: int, *, expected_version: int | None = None) -> None:
+    def execute(self, order_no: str, number: int, *, user: str, expected_version: int | None = None) -> None:
         order = get_order(self._orders, order_no, expected_version)
         order.add_panel(number)
+        order.record_change(user)
         self._orders.save(order)
 
 
@@ -35,9 +37,10 @@ class MarkPanelEmpty:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, number: int, *, expected_version: int | None = None) -> None:
+    def execute(self, order_no: str, number: int, *, user: str, expected_version: int | None = None) -> None:
         order = get_order(self._orders, order_no, expected_version)
         order.panel(number).mark_no_devices()
+        order.record_change(user)
         self._orders.save(order)
 
 
@@ -46,10 +49,11 @@ class AddDevice:
         self._orders = orders
 
     def execute(
-        self, order_no: str, panel_no: int, device_type: DeviceType, *, expected_version: int | None = None
+        self, order_no: str, panel_no: int, device_type: DeviceType, *, user: str, expected_version: int | None = None
     ) -> UUID:
         order = get_order(self._orders, order_no, expected_version)
         device = Device(device_type)
         order.panel(panel_no).add_device(device)
+        order.record_change(user)
         self._orders.save(order)
         return device.id
