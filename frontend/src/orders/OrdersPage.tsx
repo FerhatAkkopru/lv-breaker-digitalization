@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { addIcons } from '@siemens/ix-icons'
 import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxContentHeader, IxEmptyState, IxSpinner } from '@siemens/ix-react'
@@ -12,6 +13,12 @@ addIcons({ iconPlus })
 export default function OrdersPage() {
   const orders = useOrderList()
   const [creating, setCreating] = useState(false)
+  const navigate = useNavigate()
+
+  function done(createdOrderNo: string | null) {
+    setCreating(false)
+    if (createdOrderNo) navigate(`/orders/${createdOrderNo}`)
+  }
 
   return (
     <>
@@ -24,7 +31,7 @@ export default function OrdersPage() {
       </IxContentHeader>
 
       <div className="page">
-        {creating && <NewOrderForm onDone={() => setCreating(false)} />}
+        {creating && <NewOrderForm onDone={done} />}
 
         {orders.isPending && <IxSpinner />}
         <ErrorBar error={orders.error} />

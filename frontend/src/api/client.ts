@@ -15,6 +15,16 @@ export type Me = Schemas['MeResponse']
 export type Order = Schemas['OrderResponse']
 export type OrderSummary = Schemas['OrderSummaryResponse']
 export type NewOrder = Schemas['CreateOrderRequest']
+export type Panel = Schemas['PanelResponse']
+export type Device = Schemas['DeviceResponse']
+export type DeviceType = Schemas['DeviceType']
+type CreatedDevice = Schemas['CreatedDeviceResponse']
+
+/** Details of a 412: who changed the order after this screen loaded it. */
+export interface ConflictDetails {
+  changed_by: string | null
+  changed_at: string | null
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -53,6 +63,8 @@ async function readError(response: Response): Promise<ApiError> {
   }
 }
 
+const orderPath = (orderNo: string) => `/api/orders/${encodeURIComponent(orderNo)}`
+
 export function createApi(user: string) {
   async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<Versioned<T>> {
     const headers = new Headers({ Authorization: `Demo ${user}`, Accept: 'application/json' })
@@ -81,6 +93,25 @@ export function createApi(user: string) {
 
     /** A new order comes back whole, with the ETag the next change must send. */
     createOrder: (order: NewOrder) => request<Order>('POST', '/api/orders', { body: order }),
+
+    getOrder: (orderNo: string) => request<Order>('GET', orderPath(orderNo)),
+
+    // Every change below sends the ETag of the order the user is looking at and gets the whole,
+    // updated order back with its new ETag.
+
+    addPanel: (orderNo: string, etag: string, number: number) =>
+      request<Order>('POST', `${orderPath(orderNo)}/panels`, { body: { number }, ifMatch: etag }),
+
+    markPanelEmpty: (orderNo: string, etag: string, number: number) =>
+      request<Order>('POST', `${orderPath(orderNo)}/panels/${number}/no-devices`, { ifMatch: etag }),
+
+    addDevice: async (orderNo: string, etag: string, panel: number, deviceType: DeviceType) => {
+      const created = await request<CreatedDevice>('POST', `${orderPath(orderNo)}/panels/${panel}/devices`, {
+        body: { device_type: deviceType },
+        ifMatch: etag,
+      })
+      return { data: created.data.order, etag: created.etag, deviceId: created.data.id }
+    },
   }
 }
 

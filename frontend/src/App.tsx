@@ -1,3 +1,4 @@
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { addIcons } from '@siemens/ix-icons'
 import { iconList } from '@siemens/ix-icons/icons'
 import {
@@ -9,6 +10,8 @@ import {
   IxMenu,
   IxMenuItem,
 } from '@siemens/ix-react'
+import NotFound from './common/NotFound'
+import OrderPage from './orders/OrderPage'
 import OrdersPage from './orders/OrdersPage'
 import SignIn from './session/SignIn'
 import { useSession } from './session/session'
@@ -17,6 +20,8 @@ addIcons({ iconList })
 
 export default function App() {
   const { user, signOut } = useSession()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   if (!user) return <SignIn />
 
@@ -28,12 +33,17 @@ export default function App() {
         </IxAvatar>
       </IxApplicationHeader>
       <IxMenu>
-        <IxMenuItem icon={iconList} active>
+        <IxMenuItem icon={iconList} active={pathname.startsWith('/orders')} onClick={() => navigate('/orders')}>
           Orders
         </IxMenuItem>
       </IxMenu>
       <IxContent>
-        <OrdersPage />
+        <Routes>
+          <Route path="/" element={<Navigate to="/orders" replace />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:orderNo" element={<OrderPage />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
       </IxContent>
     </IxApplication>
   )
