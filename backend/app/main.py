@@ -57,4 +57,11 @@ def build_services(settings: Settings, *, ocr: OcrReader | None = None) -> Servi
 def create() -> FastAPI:
     """Application factory for uvicorn (--factory): settings are read when the server starts."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    return create_app(build_services(Settings.from_env(os.environ)))
+    settings = Settings.from_env(os.environ)
+    ocr = PaddleOcrReader()
+    if settings.ocr_preload:
+        # the server accepts requests only after this, so the first photo is as fast as the others;
+        # the very first start downloads the models into the PADDLE_PDX_CACHE_HOME volume
+        logging.getLogger(__name__).info("loading OCR models")
+        ocr.warm_up()
+    return create_app(build_services(settings, ocr=ocr))

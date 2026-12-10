@@ -39,3 +39,13 @@ def test_missing_database_url_is_named():
 def test_bad_numbers_are_refused_with_the_setting_name(name, value):
     with pytest.raises(SettingsError, match=name):
         Settings.from_env({**BASE, name: value})
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("true", True), ("1", True), ("False", False), ("", False)])
+def test_ocr_preload_flag(raw, expected):
+    assert Settings.from_env({**BASE, "OCR_PRELOAD": raw}).ocr_preload is expected
+
+
+def test_unclear_flag_is_refused():
+    with pytest.raises(SettingsError, match="OCR_PRELOAD"):
+        Settings.from_env({**BASE, "OCR_PRELOAD": "maybe"})

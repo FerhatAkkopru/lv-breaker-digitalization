@@ -22,6 +22,7 @@ class Settings:
     photo_max_bytes: int = 40 * 1024 * 1024
     photo_max_side: int = 4000
     photos_per_upload: int = 5
+    ocr_preload: bool = False  # load OCR models at start-up (on in Docker; off locally so --reload stays fast)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -33,6 +34,7 @@ class Settings:
             photo_max_bytes=_number(env, "PHOTO_MAX_MB", 40, int, 1, 200) * 1024 * 1024,
             photo_max_side=_number(env, "PHOTO_MAX_SIDE", 4000, int, 500, 20000),
             photos_per_upload=_number(env, "PHOTOS_PER_UPLOAD", 5, int, 1, 50),
+            ocr_preload=_flag(env, "OCR_PRELOAD", False),
         )
 
 
@@ -41,6 +43,17 @@ def _required(env: Mapping[str, str], name: str) -> str:
     if not value:
         raise SettingsError(f"{name} is not set")
     return value
+
+
+def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = env.get(name, "").strip().lower()
+    if raw == "":
+        return default
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise SettingsError(f"{name} must be true or false, got {raw!r}")
 
 
 def _number(env, name, default, kind, low, high):

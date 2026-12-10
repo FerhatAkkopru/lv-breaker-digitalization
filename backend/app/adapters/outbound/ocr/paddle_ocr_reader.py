@@ -6,8 +6,9 @@ Steps for one photo:
 3. find the breaker fields among those lines (breaker_fields.py),
 4. cut out the region each value was read from, so the vision LLM can look at just that field.
 
-PaddleOCR is created on first use: loading its models takes a few seconds and needs the model
-files, which unit tests do not have. Tests pass their own text recognizer instead.
+PaddleOCR is created on first use, or at start-up through warm_up(): loading its models takes a few
+seconds and, the very first time, downloads them (into PADDLE_PDX_CACHE_HOME). Unit tests pass
+their own text recognizer instead.
 """
 
 import threading
@@ -46,10 +47,27 @@ class PaddleTextRecognizer:
 
 
 class PaddleOcrReader:
-    def __init__(self, recognizer: TextRecognizer | None = None, crop_padding: int = 8):
+    def __init__(
+        self,
+        recognizer: TextRecognizer | None = None,
+        crop_padding: int = 8,
+        *,
+        recognizer_factory: Callable[[], TextRecognizer] = PaddleTextRecognizer,
+    ):
         self._recognizer = recognizer
+        self._recognizer_factory = recognizer_factory
         self._crop_padding = crop_padding
         self._lock = threading.Lock()  # one PaddleOCR instance is not safe to use from two threads at once
+
+    def warm_up(self) -> None:
+        """Load (and if needed download) the models now, so the first photo is not the slow one."""
+        with self._lock:
+            self._ensure_recognizer()
+
+    def _ensure_recognizer(self) -> TextRecognizer:
+        if self._recognizer is None:
+            self._recognizer = self._recognizer_factory()
+        return self._recognizer
 
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         if device_type is not DeviceType.CIRCUIT_BREAKER:
@@ -60,9 +78,7 @@ class PaddleOcrReader:
             raise InvalidPhoto("could not be decoded for OCR")
 
         with self._lock:
-            if self._recognizer is None:
-                self._recognizer = PaddleTextRecognizer()
-            lines = self._recognizer(pixels)
+            lines = self._ensure_recognizer()(pixels)
 
         detected = []
         for name, extraction in extract_all(lines).items():
