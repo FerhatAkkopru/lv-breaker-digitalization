@@ -22,6 +22,7 @@ export type Photo = Schemas['PhotoResponse']
 export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
+type ConfirmField = Schemas['ConfirmFieldRequest']
 
 /** Details of a 412: who changed the order after this screen loaded it. */
 export interface ConflictDetails {
@@ -156,6 +157,34 @@ export function createApi(user: string) {
     /** Puts a photo the reader gave up on back in the queue. */
     retryPhoto: (orderNo: string, etag: string, deviceId: string, photoId: string) =>
       request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos/${photoId}/retry`, { ifMatch: etag }),
+
+    /**
+     * A person decides the value of a field. `null` confirms an optional field as empty ("not on the label").
+     * A value that does not fit the field's format is refused (422 invalid_format) unless
+     * `acceptInvalidFormat` says the person has seen the warning and keeps it anyway.
+     */
+    confirmField: (
+      orderNo: string,
+      etag: string,
+      deviceId: string,
+      fieldName: string,
+      value: string | null,
+      acceptInvalidFormat = false,
+    ) => {
+      const body: ConfirmField = { value, accept_invalid_format: acceptInvalidFormat }
+      return request<Order>('PUT', `${orderPath(orderNo)}/devices/${deviceId}/fields/${encodeURIComponent(fieldName)}`, {
+        body,
+        ifMatch: etag,
+      })
+    },
+
+    /** Refused with 409 while a field still needs review or a photo is still being read. */
+    approveDevice: (orderNo: string, etag: string, deviceId: string) =>
+      request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/approve`, { ifMatch: etag }),
+
+    /** Back to draft, so its fields and photos can be changed again. */
+    reopenDevice: (orderNo: string, etag: string, deviceId: string) =>
+      request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/reopen`, { ifMatch: etag }),
 
     /**
      * A stored photo or a crop of it. Photo addresses need the sign-in header too, which an <img src>
