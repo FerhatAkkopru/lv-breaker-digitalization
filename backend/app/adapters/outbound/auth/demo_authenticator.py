@@ -10,12 +10,13 @@ from app.core.domain.errors import NotAuthenticated
 
 class DemoAuthenticator:
     def __init__(self, users: list[str]):
-        self._users = set(users)
+        self._users = {name.casefold(): name for name in users}  # "Ali", "ALI" and "ali" are the same person
 
     def authenticate(self, authorization: str | None) -> str:
         scheme, _, name = (authorization or "").partition(" ")
-        if scheme != "Demo" or not name:
+        if scheme != "Demo" or not name.strip():
             raise NotAuthenticated("send 'Authorization: Demo <name>'")
-        if name not in self._users:
+        user = self._users.get(name.strip().casefold())
+        if user is None:
             raise NotAuthenticated(f"{name!r} is not a demo user")
-        return name
+        return user  # always the name as written in the list, so records stay consistent

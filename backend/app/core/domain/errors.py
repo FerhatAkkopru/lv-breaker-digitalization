@@ -1,6 +1,6 @@
 """Errors raised when a business rule is broken."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 
 class DomainError(Exception):
@@ -94,7 +94,7 @@ class DeviceNotFound(DomainError):
 class ConcurrentModification(DomainError):
     def __init__(self, order_no: str, changed_by: str | None = None, changed_at: datetime | None = None):
         who = f" by {changed_by}" if changed_by else " by someone else"
-        when = f" at {changed_at:%H:%M}" if changed_at else ""
+        when = f" at {changed_at.astimezone(UTC):%H:%M} UTC" if changed_at else ""  # the screen shows local time
         super().__init__(f"order {order_no} was changed{who}{when}; reload it and try again")
         self.order_no = order_no
         self.changed_by = changed_by

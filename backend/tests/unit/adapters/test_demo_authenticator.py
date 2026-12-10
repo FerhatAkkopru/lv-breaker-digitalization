@@ -14,3 +14,8 @@ def test_demo_user_on_the_list_is_accepted():
 def test_anything_else_is_refused(header):
     with pytest.raises(NotAuthenticated):
         DemoAuthenticator(["ali", "ayse"]).authenticate(header)
+
+
+@pytest.mark.parametrize("header", ["Demo Ayse", "Demo AYSE", "Demo ayse "])
+def test_name_is_matched_regardless_of_case_and_recorded_as_listed(header):
+    assert DemoAuthenticator(["ali", "ayse"]).authenticate(header) == "ayse"
