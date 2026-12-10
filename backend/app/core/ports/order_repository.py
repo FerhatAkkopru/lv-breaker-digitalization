@@ -1,17 +1,38 @@
 """Port: saves and loads orders with their panels and devices."""
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from app.core.domain.entities import Order
 
 
+@dataclass(frozen=True)
+class OrderSummary:
+    """One line of the order list: enough to choose an order, without loading its devices."""
+
+    order_no: str
+    customer: str
+    cubicle_type: str
+    panel_count: int
+    device_count: int
+    approved_device_count: int
+    last_changed_by: str | None
+    last_changed_at: datetime | None
+
+
 class OrderRepository(Protocol):
     def get(self, order_no: str) -> Order | None: ...
+
+    def list_summaries(self) -> list[OrderSummary]:
+        """All orders, most recently changed first."""
+        ...
 
     def save(self, order: Order) -> None:
         """Insert the order or update it, together with its panels and devices.
 
         Raises ConcurrentModification if the order was saved by someone else after it was loaded
-        (its version no longer matches). On success, order.version is increased.
+        (its version no longer matches). On success, order.version is increased and
+        order.last_changed_at is set.
         """
         ...

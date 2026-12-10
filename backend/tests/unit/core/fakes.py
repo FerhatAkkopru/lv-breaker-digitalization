@@ -8,6 +8,7 @@ from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
 from app.core.domain.errors import ConcurrentModification
 from app.core.ports.ocr_reader import DetectedField
+from app.core.ports.order_repository import OrderSummary
 
 
 class InMemoryOrderRepository:
@@ -23,6 +24,22 @@ class InMemoryOrderRepository:
     def get(self, order_no: str) -> Order | None:
         order = self._orders.get(order_no)
         return copy.deepcopy(order) if order else None
+
+    def list_summaries(self) -> list[OrderSummary]:
+        summaries = [
+            OrderSummary(
+                order_no=o.order_no,
+                customer=o.customer,
+                cubicle_type=o.cubicle_type,
+                panel_count=len(o.panels),
+                device_count=sum(len(p.devices) for p in o.panels.values()),
+                approved_device_count=sum(d.is_approved for p in o.panels.values() for d in p.devices),
+                last_changed_by=o.last_changed_by,
+                last_changed_at=o.last_changed_at,
+            )
+            for o in self._orders.values()
+        ]
+        return sorted(summaries, key=lambda s: s.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
 
     def save(self, order: Order) -> None:
         stored = self._orders.get(order.order_no)
