@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { createApi } from '../api/client'
 import { SessionContext, type Session } from './session'
 
@@ -17,6 +18,7 @@ function storedUser(): string | null {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<string | null>(storedUser)
+  const queryClient = useQueryClient()
 
   const signIn = useCallback(async (name: string) => {
     const me = await createApi(name.trim()).me() // throws ApiError(401) for an unknown name
@@ -26,8 +28,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     sessionStorage.removeItem(STORAGE_KEY)
+    queryClient.clear() // the next person must not see the previous one's cached data
     setUser(null)
-  }, [])
+  }, [queryClient])
 
   const session = useMemo<Session>(
     () => ({ user, api: user ? createApi(user) : null, signIn, signOut }),

@@ -5,12 +5,11 @@ import {
   IxApplicationHeader,
   IxAvatar,
   IxContent,
-  IxContentHeader,
   IxDropdownItem,
-  IxEmptyState,
   IxMenu,
   IxMenuItem,
 } from '@siemens/ix-react'
+import OrdersPage from './orders/OrdersPage'
 import SignIn from './session/SignIn'
 import { useSession } from './session/session'
 
@@ -34,8 +33,7 @@ export default function App() {
         </IxMenuItem>
       </IxMenu>
       <IxContent>
-        <IxContentHeader slot="header" headerTitle="Orders" />
-        <IxEmptyState header="No orders yet" description="The order list comes in the next step." />
+        <OrdersPage />
       </IxContent>
     </IxApplication>
   )

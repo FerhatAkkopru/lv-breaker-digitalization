@@ -12,6 +12,9 @@ import type { components } from './schema'
 type Schemas = components['schemas']
 export type ErrorBody = Schemas['ErrorResponse']
 export type Me = Schemas['MeResponse']
+export type Order = Schemas['OrderResponse']
+export type OrderSummary = Schemas['OrderSummaryResponse']
+export type NewOrder = Schemas['CreateOrderRequest']
 
 export class ApiError extends Error {
   readonly status: number
@@ -73,6 +76,11 @@ export function createApi(user: string) {
   return {
     /** Who the sign-in header belongs to; fails with 401 for an unknown name. */
     me: async () => (await request<Me>('GET', '/api/me')).data,
+
+    listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
+
+    /** A new order comes back whole, with the ETag the next change must send. */
+    createOrder: (order: NewOrder) => request<Order>('POST', '/api/orders', { body: order }),
   }
 }
 
