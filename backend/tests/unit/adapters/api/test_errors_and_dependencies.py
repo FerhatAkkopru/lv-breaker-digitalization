@@ -32,7 +32,9 @@ def client_raising(error: Exception) -> TestClient:
         (errors.InvalidFieldValue("id_no", "OE/1"), 422, "invalid_format"),
         (errors.InvalidPhoto("not a readable image"), 422, "invalid_photo"),
         (errors.NotAuthenticated(), 401, "not_authenticated"),
-        (errors.InvalidPanelNumber(0), 400, "invalid_request"),  # any other rule falls back to 400
+        (errors.InvalidOrderNumber("12AB"), 422, "invalid_value"),
+        (errors.UnknownField("serial_no"), 404, "not_found"),
+        (errors.DomainError("some other rule"), 400, "invalid_request"),  # any other rule falls back to 400
     ],
 )
 def test_domain_errors_become_http_answers(error, status, code):

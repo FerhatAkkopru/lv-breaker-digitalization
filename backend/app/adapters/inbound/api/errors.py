@@ -23,6 +23,7 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.PanelNotFound, 404, "not_found"),
     (errors.DeviceNotFound, 404, "not_found"),
     (errors.PhotoNotFound, 404, "not_found"),
+    (errors.UnknownField, 404, "not_found"),
     (errors.ConcurrentModification, 412, "concurrent_modification"),
     (errors.OrderAlreadyExists, 409, "already_exists"),
     (errors.DuplicatePanel, 409, "already_exists"),
@@ -33,6 +34,8 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.InvalidFieldValue, 422, "invalid_format"),
     (errors.MissingRequiredValue, 422, "value_required"),
     (errors.InvalidPhoto, 422, "invalid_photo"),
+    (errors.InvalidOrderNumber, 422, "invalid_value"),
+    (errors.InvalidPanelNumber, 422, "invalid_value"),
     (errors.DomainError, 400, "invalid_request"),
 ]
 
