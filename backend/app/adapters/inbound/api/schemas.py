@@ -1,0 +1,206 @@
+"""What the API accepts and returns.
+
+The domain classes are never sent or received directly:
+- the API contract stays stable when the domain changes,
+- the screen gets exactly what it shows, nothing internal,
+- requests accept only the fields listed here (extra="forbid"), so a client cannot slip in
+  something like "status": "approved" (mass assignment).
+"""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.domain.device_types import DeviceType
+from app.core.domain.entities import Device, Order, Panel
+from app.core.domain.fields import Field as DomainField
+from app.core.domain.fields import Reading
+from app.core.ports.order_repository import OrderSummary
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- requests ------------------------------------------------------------------
+
+
+class CreateOrderRequest(Request):
+    order_no: str = Field(min_length=1, max_length=20)  # the exact format is checked by the domain
+    customer: str = Field(default="", max_length=200)
+    cubicle_type: str = Field(default="", max_length=100)
+
+
+class AddPanelRequest(Request):
+    number: int = Field(ge=1, le=9999)
+
+
+class AddDeviceRequest(Request):
+    device_type: DeviceType
+
+
+class ConfirmFieldRequest(Request):
+    value: str | None = Field(default=None, max_length=200)  # None or empty: confirm an optional field as empty
+    accept_invalid_format: bool = False
+
+
+# --- responses -----------------------------------------------------------------
+
+
+class OrderSummaryResponse(BaseModel):
+    order_no: str
+    customer: str
+    cubicle_type: str
+    panel_count: int
+    device_count: int
+    approved_device_count: int
+    last_changed_by: str | None
+    last_changed_at: datetime | None
+
+
+class ReadingResponse(BaseModel):
+    value: str
+    source: Literal["ocr", "llm"]
+    confidence: float | None
+    corrected: bool
+    photo_id: UUID | None
+    box: tuple[int, int, int, int] | None
+    crop_url: str | None  # the region the value was read from, ready to show next to the photo
+
+
+class FieldResponse(BaseModel):
+    name: str
+    label: str
+    required: bool
+    value: str | None
+    status: Literal["ready", "needs_review", "confirmed"]
+    valid_format: bool
+    has_conflict: bool
+    confirmed_by: str | None
+    format_override: bool
+    readings: list[ReadingResponse]
+
+
+class PhotoResponse(BaseModel):
+    id: UUID
+    url: str
+
+
+class DeviceResponse(BaseModel):
+    id: UUID
+    device_type: DeviceType
+    status: Literal["draft", "approved"]
+    approved_by: str | None
+    fields_needing_review: list[str]
+    photos: list[PhotoResponse]
+    fields: list[FieldResponse]
+
+
+class PanelResponse(BaseModel):
+    number: int
+    no_devices: bool
+    is_complete: bool
+    devices: list[DeviceResponse]
+
+
+class OrderResponse(BaseModel):
+    order_no: str
+    customer: str
+    cubicle_type: str
+    version: int
+    last_changed_by: str | None
+    last_changed_at: datetime | None
+    is_ready_for_report: bool
+    incomplete_panels: list[int]
+    panels: list[PanelResponse]
+
+
+class CreatedDeviceResponse(BaseModel):
+    id: UUID
+
+
+class ErrorResponse(BaseModel):
+    error: str  # a stable code the screen can react to, e.g. "concurrent_modification"
+    message: str  # a sentence a person can read
+
+
+# --- domain -> response ----------------------------------------------------------
+
+
+def photo_url(stored_name: str) -> str:
+    return f"/api/photos/{stored_name}"
+
+
+def crop_url(stored_name: str, box: tuple[int, int, int, int]) -> str:
+    x1, y1, x2, y2 = box
+    return f"/api/photos/{stored_name}/crop?x1={x1}&y1={y1}&x2={x2}&y2={y2}"
+
+
+def summary_response(summary: OrderSummary) -> OrderSummaryResponse:
+    return OrderSummaryResponse(**vars(summary))
+
+
+def order_response(order: Order) -> OrderResponse:
+    return OrderResponse(
+        order_no=order.order_no,
+        customer=order.customer,
+        cubicle_type=order.cubicle_type,
+        version=order.version,
+        last_changed_by=order.last_changed_by,
+        last_changed_at=order.last_changed_at,
+        is_ready_for_report=order.is_ready_for_report,
+        incomplete_panels=order.incomplete_panels,
+        panels=[_panel_response(panel) for panel in sorted(order.panels.values(), key=lambda p: p.number)],
+    )
+
+
+def _panel_response(panel: Panel) -> PanelResponse:
+    return PanelResponse(
+        number=panel.number,
+        no_devices=panel.no_devices,
+        is_complete=panel.is_complete,
+        devices=[device_response(device) for device in panel.devices],
+    )
+
+
+def device_response(device: Device) -> DeviceResponse:
+    stored_names = {photo.id: photo.stored_name for photo in device.photos}
+    return DeviceResponse(
+        id=device.id,
+        device_type=device.device_type,
+        status=device.status.value,
+        approved_by=device.approved_by,
+        fields_needing_review=device.fields_needing_review,
+        photos=[PhotoResponse(id=photo.id, url=photo_url(photo.stored_name)) for photo in device.photos],
+        fields=[_field_response(field, stored_names) for field in device.fields.values()],
+    )
+
+
+def _field_response(field: DomainField, stored_names: dict[UUID, str]) -> FieldResponse:
+    return FieldResponse(
+        name=field.name,
+        label=field.spec.label,
+        required=field.spec.required,
+        value=field.value,
+        status=field.status.value,
+        valid_format=field.value is not None and field.spec.validate(field.value),
+        has_conflict=field.has_conflict,
+        confirmed_by=field.confirmed_by,
+        format_override=field.format_override,
+        readings=[_reading_response(reading, stored_names) for reading in field.readings],
+    )
+
+
+def _reading_response(reading: Reading, stored_names: dict[UUID, str]) -> ReadingResponse:
+    stored_name = stored_names.get(reading.photo_id) if reading.photo_id else None
+    return ReadingResponse(
+        value=reading.value,
+        source=reading.source.value,
+        confidence=reading.confidence,
+        corrected=reading.corrected,
+        photo_id=reading.photo_id,
+        box=reading.box,
+        crop_url=crop_url(stored_name, reading.box) if stored_name and reading.box else None,
+    )
