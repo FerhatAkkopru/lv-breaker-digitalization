@@ -19,6 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -71,6 +72,11 @@ photos = Table(
     Column("device_id", ForeignKey("devices.id", ondelete="CASCADE"), nullable=False, index=True),
     Column("position", Integer, nullable=False),
     Column("stored_name", String(100), nullable=False, unique=True),
+    # pending / read / failed; photos stored before the reading queue existed were read on upload
+    Column("status", String(20), nullable=False, server_default="read"),
+    Column("error", String(200)),  # why the reader gave up
+    # the reading queue looks for waiting photos on every turn; only those few rows are indexed
+    Index("ix_photos_waiting", "status", postgresql_where=text("status = 'pending'")),
 )
 
 fields = Table(
@@ -86,4 +92,21 @@ fields = Table(
     Column("readings", JSONB, nullable=False),
     UniqueConstraint("device_id", "name"),
     Index("ix_fields_name_value", "name", "value"),  # search by ID number etc.
+)
+
+# The reading queue. A worker takes a job with SELECT ... FOR UPDATE SKIP LOCKED, so two workers never
+# read the same photo. Jobs are created by the queue itself from photos waiting to be read, so an upload
+# is a single transaction. No foreign key to photos: an order save rewrites its photo rows.
+reading_jobs = Table(
+    "reading_jobs",
+    metadata,
+    Column("photo_id", Uuid, primary_key=True),
+    Column("order_no", ForeignKey("orders.order_no", ondelete="CASCADE"), nullable=False),
+    Column("device_id", Uuid, nullable=False),
+    Column("state", String(20), nullable=False, server_default="queued"),  # queued / working
+    Column("attempts", Integer, nullable=False, server_default="0"),
+    Column("queued_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("started_at", DateTime(timezone=True)),  # when the current worker took it
+    Column("last_error", String(200)),
+    Index("ix_reading_jobs_state_queued_at", "state", "queued_at"),
 )
