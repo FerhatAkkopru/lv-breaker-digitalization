@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { IxContentHeader, IxEmptyState, IxPill, IxSpinner } from '@siemens/ix-react'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import { localTime } from '../common/format'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
+import FieldReview from './FieldReview'
 import FieldTable from './FieldTable'
 import PhotoTile from './PhotoTile'
 import PhotoUpload from './PhotoUpload'
@@ -13,6 +14,7 @@ import PhotoUpload from './PhotoUpload'
 export default function DevicePage() {
   const { orderNo = '', deviceId = '' } = useParams()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const order = useOrder(orderNo)
   const [progress, setProgress] = useState<number | null>(null)
   const [sending, setSending] = useState(0)
@@ -45,6 +47,15 @@ export default function DevicePage() {
   const subtitle = panel ? `Order ${orderNo} · Panel ${panel.number}` : `Order ${orderNo}`
   const waiting = device?.photos.filter((photo) => photo.status === 'pending').length ?? 0
   const read = device?.photos.filter((photo) => photo.status === 'read').length ?? 0
+
+  // The chosen field lives in the address (?field=...), so a reload or a shared link opens the same field.
+  // Without a choice, the first field that waits for a person is shown.
+  const fields = device?.fields ?? []
+  const selectedField =
+    fields.find((field) => field.name === searchParams.get('field')) ??
+    fields.find((field) => field.status === 'needs_review') ??
+    fields[0]
+  const selectField = (name: string) => setSearchParams({ field: name }, { replace: true })
 
   function startUpload(files: File[]) {
     changes.forEach((change) => change.reset())
@@ -124,7 +135,10 @@ export default function DevicePage() {
                 {waiting > 0 && (
                   <p className="muted">Values can still change until every photo is read.</p>
                 )}
-                <FieldTable fields={device.fields} />
+                <div className="review-layout">
+                  <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
+                  {selectedField && <FieldReview field={selectedField} photos={device.photos} />}
+                </div>
               </>
             ) : (
               <IxEmptyState header="No photos yet" description="Upload photos of the labels; the fields are read from them." />
