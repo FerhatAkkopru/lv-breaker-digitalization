@@ -74,6 +74,30 @@ def test_sideways_photo_is_turned_upright_before_metadata_is_removed(storage):
     assert stored.getpixel((stored.width - 5, 5))[0] < 50  # the black mark moved to the top-right
 
 
+def test_large_photo_is_scaled_down_keeping_its_shape(tmp_path):
+    storage = LocalPhotoStorage(tmp_path, max_side=500)
+    stored = open_stored(storage, storage.save(image_bytes(size=(2000, 1000))))
+    assert stored.size == (500, 250)
+
+
+def test_large_png_is_scaled_down_too(tmp_path):
+    storage = LocalPhotoStorage(tmp_path, max_side=500)
+    assert open_stored(storage, storage.save(image_bytes("PNG", size=(1000, 2000)))).size == (250, 500)
+
+
+def test_small_photo_is_never_enlarged(tmp_path):
+    storage = LocalPhotoStorage(tmp_path, max_side=500)
+    assert open_stored(storage, storage.save(image_bytes(size=(200, 100)))).size == (200, 100)
+
+
+def test_sideways_large_photo_is_turned_and_scaled(tmp_path):
+    exif = Image.Exif()
+    exif[EXIF_ORIENTATION] = 6
+    storage = LocalPhotoStorage(tmp_path, max_side=500)
+    stored = open_stored(storage, storage.save(image_bytes(size=(2000, 1000), exif=exif)))
+    assert stored.size == (250, 500)
+
+
 def test_no_temporary_files_are_left_behind(storage, tmp_path):
     storage.save(image_bytes())
     assert [p.name for p in (tmp_path / "photos").iterdir() if p.name.startswith(".")] == []
@@ -105,9 +129,17 @@ def test_file_over_the_size_limit_is_rejected(tmp_path):
 
 
 def test_image_with_too_many_pixels_is_rejected(tmp_path):
-    storage = LocalPhotoStorage(tmp_path, max_pixels=1000)
+    storage = LocalPhotoStorage(tmp_path, max_jpeg_pixels=1000)
     with pytest.raises(InvalidPhoto, match="pixels"):
         storage.save(image_bytes(size=(200, 100)))
+
+
+def test_png_has_its_own_lower_pixel_limit(tmp_path):
+    # a PNG cannot be decoded at a reduced scale, so it is held to a lower limit than a JPEG
+    storage = LocalPhotoStorage(tmp_path, max_png_pixels=1000)
+    storage.save(image_bytes("JPEG", size=(200, 100)))
+    with pytest.raises(InvalidPhoto, match="pixels"):
+        storage.save(image_bytes("PNG", size=(200, 100)))
 
 
 def test_rejected_upload_writes_nothing(tmp_path):

@@ -21,7 +21,7 @@ from app.core.domain.entities import Order
 from app.core.domain.errors import InvalidPhoto
 
 MAX_PHOTOS_PER_UPLOAD = 5
-MAX_PHOTO_BYTES = 20 * 1024 * 1024
+MAX_PHOTO_BYTES = 40 * 1024 * 1024  # same as the storage limit; moves to settings next
 PHOTO_CACHE = "private, max-age=86400, immutable"  # a stored photo never changes; its name is new each time
 
 
