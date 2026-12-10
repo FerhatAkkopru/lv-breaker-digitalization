@@ -86,13 +86,14 @@ RUN groupadd --system --gid 10001 app \
 
 WORKDIR /app
 
+# Venv, models and code: what changes least comes first, so a code change rebuilds only the last layers.
 # Code and venv belong to root, so the app user cannot change them.
 COPY --from=deps /app/.venv /app/.venv
+# PaddleX writes lock and temp files next to its models, so this one is the app user's.
+COPY --from=models --chown=app:app /models /models
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
-# PaddleX writes lock and temp files next to its models, so this one is the app user's.
-COPY --from=models --chown=app:app /models /models
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PADDLE_PDX_CACHE_HOME=/models \
