@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Photo
+         * @description Queue a photo the reader gave up on for another try.
+         */
+        post: operations["retry_photo_api_orders__order_no__devices__device_id__photos__photo_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_no}/devices/{device_id}/fields/{field_name}": {
         parameters: {
             query?: never;
@@ -413,6 +433,13 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "read" | "failed";
+            /** Error */
+            error: string | null;
         };
         /** ReadingResponse */
         ReadingResponse: {
@@ -799,6 +826,50 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["Body_upload_photos_api_orders__order_no__devices__device_id__photos_post"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_photo_api_orders__order_no__devices__device_id__photos__photo_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+                device_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

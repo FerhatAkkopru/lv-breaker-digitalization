@@ -20,10 +20,27 @@ export function useOrderList() {
   return useQuery({ queryKey: orderKeys.list(), queryFn: api.listOrders })
 }
 
-/** One order with the ETag of exactly the version on screen. */
+/** Photos of the order that the reading worker has not finished yet. */
+export function photosBeingRead(order: Order | undefined): number {
+  if (!order) return 0
+  return order.panels.flatMap((panel) => panel.devices).flatMap((device) => device.photos)
+    .filter((photo) => photo.status === 'pending').length
+}
+
+const READING_POLL_MS = 2000
+
+/**
+ * One order with the ETag of exactly the version on screen.
+ * While photos are being read the order is asked for again every 2 s, so readings appear as the
+ * worker saves them; when nothing is waiting any more, the polling stops by itself.
+ */
 export function useOrder(orderNo: string) {
   const api = useApi()
-  return useQuery({ queryKey: orderKeys.detail(orderNo), queryFn: () => api.getOrder(orderNo) })
+  return useQuery({
+    queryKey: orderKeys.detail(orderNo),
+    queryFn: () => api.getOrder(orderNo),
+    refetchInterval: (query) => (photosBeingRead(query.state.data?.data) > 0 ? READING_POLL_MS : false),
+  })
 }
 
 export function useCreateOrder() {
@@ -51,6 +68,9 @@ export function useOrderChange<Input, Result extends Versioned<Order>>(
   const api = useApi()
   const queryClient = useQueryClient()
   return useMutation({
+    // A refresh started before this change would answer with the order as it was before it and,
+    // arriving after our answer, overwrite the newer version (and its ETag) in the cache. Cancel it.
+    onMutate: () => queryClient.cancelQueries({ queryKey: orderKeys.detail(orderNo) }),
     mutationFn: (input: Input) => {
       const onScreen = queryClient.getQueryData<Versioned<Order>>(orderKeys.detail(orderNo))
       if (!onScreen) throw new Error('The order is not loaded yet.')

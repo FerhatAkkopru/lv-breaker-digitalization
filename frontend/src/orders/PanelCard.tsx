@@ -20,6 +20,10 @@ function panelStatus(panel: Panel) {
 function deviceStatus(device: Device) {
   if (device.status === 'approved') return <IxPill variant="success">Approved by {device.approved_by}</IxPill>
   if (device.photos.length === 0) return <IxPill variant="neutral">No photos yet</IxPill>
+  const reading = device.photos.filter((photo) => photo.status === 'pending').length
+  if (reading > 0) return <IxPill variant="information">Reading {reading} photo{reading === 1 ? '' : 's'}…</IxPill>
+  const failed = device.photos.filter((photo) => photo.status === 'failed').length
+  if (failed > 0) return <IxPill variant="danger">{failed} photo{failed === 1 ? '' : 's'} not read</IxPill>
   const open = device.fields_needing_review.length
   return open > 0 ? (
     <IxPill variant="warning">{open} to review</IxPill>
