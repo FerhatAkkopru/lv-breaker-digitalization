@@ -28,3 +28,5 @@ class Services:
     confirm_field: ConfirmField
     approve_device: ApproveDevice
     reopen_device: ReopenDevice
+    photos_per_upload: int = 5
+    photo_max_bytes: int = 40 * 1024 * 1024

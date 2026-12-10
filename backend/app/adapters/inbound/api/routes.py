@@ -20,8 +20,6 @@ from app.adapters.inbound.api.services import Services
 from app.core.domain.entities import Order
 from app.core.domain.errors import InvalidPhoto
 
-MAX_PHOTOS_PER_UPLOAD = 5
-MAX_PHOTO_BYTES = 40 * 1024 * 1024  # same as the storage limit; moves to settings next
 PHOTO_CACHE = "private, max-age=86400, immutable"  # a stored photo never changes; its name is new each time
 
 
@@ -115,19 +113,19 @@ def add_device(
 def upload_photos(
     order_no: str,
     device_id: UUID,
-    files: Annotated[list[UploadFile], File(description="1 to 5 photos of the same device")],
+    files: Annotated[list[UploadFile], File(description="photos of the same device (PHOTOS_PER_UPLOAD at most)")],
     services: ServicesDep,
     user: CurrentUser,
     version: ExpectedVersion,
     response: Response,
 ) -> schemas.OrderResponse:
-    if not 1 <= len(files) <= MAX_PHOTOS_PER_UPLOAD:
-        raise InvalidPhoto(f"send between 1 and {MAX_PHOTOS_PER_UPLOAD} photos at once")
+    if not 1 <= len(files) <= services.photos_per_upload:
+        raise InvalidPhoto(f"send between 1 and {services.photos_per_upload} photos at once")
     images = []
     for upload in files:
-        data = upload.file.read(MAX_PHOTO_BYTES + 1)  # never read more than the limit into memory
-        if len(data) > MAX_PHOTO_BYTES:
-            raise InvalidPhoto(f"larger than {MAX_PHOTO_BYTES // (1024 * 1024)} MB")
+        data = upload.file.read(services.photo_max_bytes + 1)  # never read more than the limit into memory
+        if len(data) > services.photo_max_bytes:
+            raise InvalidPhoto(f"larger than {services.photo_max_bytes // (1024 * 1024)} MB")
         images.append(data)
     services.read_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
     return _current(services, response, order_no)
