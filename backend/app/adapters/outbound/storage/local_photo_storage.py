@@ -71,6 +71,22 @@ class LocalPhotoStorage:
         except FileNotFoundError:
             raise PhotoNotFound(stored_name) from None
 
+    def crop(self, stored_name: str, box: tuple[int, int, int, int]) -> bytes:
+        """The region of a stored photo, clipped to the photo, as a JPEG."""
+        with Image.open(BytesIO(self.load(stored_name))) as image:
+            width, height = image.size
+            x1, y1, x2, y2 = max(box[0], 0), max(box[1], 0), min(box[2], width), min(box[3], height)
+            if x1 >= x2 or y1 >= y2:
+                raise ValueError(f"the region {box} lies outside the {width}x{height} photo")
+            buffer = BytesIO()
+            image.crop((x1, y1, x2, y2)).save(buffer, format="JPEG", quality=self._jpeg_quality)
+            return buffer.getvalue()
+
+    def delete(self, stored_name: str) -> None:
+        if not STORED_NAME.fullmatch(stored_name):
+            return  # not a name this storage could have given, so there is nothing of ours to delete
+        (self._root / stored_name).unlink(missing_ok=True)
+
     def _open(self, data: bytes) -> Image.Image:
         if len(data) > self._max_bytes:
             raise InvalidPhoto(f"larger than {self._max_bytes // (1024 * 1024)} MB")
