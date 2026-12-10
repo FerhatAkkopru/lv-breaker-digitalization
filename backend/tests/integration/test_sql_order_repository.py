@@ -108,3 +108,52 @@ def test_creating_an_order_that_already_exists_is_refused(repository):
     repository.save(Order(ORDER_NO))
     with pytest.raises(ConcurrentModification):
         repository.save(Order(ORDER_NO))
+
+
+# --- who changed it, and the order list -------------------------------------
+
+
+def test_who_changed_the_order_last_is_saved(repository):
+    order = Order(ORDER_NO)
+    order.record_change("ali")
+    repository.save(order)
+
+    loaded = repository.get(ORDER_NO)
+    assert loaded.last_changed_by == "ali"
+    assert loaded.last_changed_at == order.last_changed_at is not None
+
+
+def test_refused_save_names_who_saved_in_between(repository):
+    repository.save(Order(ORDER_NO))
+    ayse = repository.get(ORDER_NO)
+    ali = repository.get(ORDER_NO)
+    ali.record_change("ali")
+    repository.save(ali)
+
+    ayse.record_change("ayse")
+    with pytest.raises(ConcurrentModification) as error:
+        repository.save(ayse)
+    assert error.value.changed_by == "ali"
+
+
+def test_list_summaries_counts_without_loading_devices(repository):
+    repository.save(full_order())  # panels 1, 2 and an empty panel 3; two devices, one approved
+    repository.save(Order("1111111111"))
+
+    summaries = {s.order_no: s for s in repository.list_summaries()}
+
+    full = summaries[ORDER_NO]
+    assert (full.panel_count, full.device_count, full.approved_device_count) == (3, 2, 1)
+    assert full.customer == "Test customer"
+    empty = summaries["1111111111"]
+    assert (empty.panel_count, empty.device_count, empty.approved_device_count) == (0, 0, 0)
+
+
+def test_list_summaries_puts_the_latest_change_first(repository):
+    repository.save(Order(ORDER_NO))
+    repository.save(Order("1111111111"))
+    order = repository.get(ORDER_NO)
+    order.add_panel(1)
+    repository.save(order)
+
+    assert [s.order_no for s in repository.list_summaries()] == [ORDER_NO, "1111111111"]
