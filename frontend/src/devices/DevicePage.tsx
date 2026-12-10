@@ -136,7 +136,9 @@ export default function DevicePage() {
                   <p className="muted">Values can still change until every photo is read.</p>
                 )}
                 <div className="review-layout">
-                  <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
+                  <section className="card">
+                    <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
+                  </section>
                   {selectedField && <FieldReview field={selectedField} photos={device.photos} />}
                 </div>
               </>
