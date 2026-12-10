@@ -113,3 +113,9 @@ class PhotoNotFound(DomainError):
     def __init__(self, stored_name: str):
         super().__init__(f"no stored photo named {stored_name!r}")
         self.stored_name = stored_name
+
+
+class NotAuthenticated(DomainError):
+    def __init__(self, reason: str = "sign in first"):
+        super().__init__(reason)
+        self.reason = reason
