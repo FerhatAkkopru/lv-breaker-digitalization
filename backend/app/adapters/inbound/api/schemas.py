@@ -124,6 +124,7 @@ class CreatedDeviceResponse(BaseModel):
 class ErrorResponse(BaseModel):
     error: str  # a stable code the screen can react to, e.g. "concurrent_modification"
     message: str  # a sentence a person can read
+    details: dict | None = None  # e.g. who changed the order in between
 
 
 # --- domain -> response ----------------------------------------------------------
