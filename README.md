@@ -61,20 +61,40 @@ Schema changes are Alembic migrations, and every migration can be undone (checke
 corrected it to 1250 A. A change without `If-Match` is refused with `428`. Each order also records who
 changed it last.
 
+**Reading in the background:** reading a photo takes seconds (about 6–8 s on an Apple Silicon Mac, much
+longer under x86 emulation), so the upload does not wait for it. The API checks, cleans and stores the photos,
+marks them as waiting and answers at once (`202 Accepted`). A separate reading worker takes waiting photos
+from a queue one by one, reads them and saves the readings. The queue is a PostgreSQL table read with
+`SELECT ... FOR UPDATE SKIP LOCKED`, so no extra infrastructure is needed and two workers never take the same
+photo; more workers can run side by side. A photo held by a worker that stopped answering is given to another
+one after a lease; a photo that fails three times is marked as failed with the reason, and a person can try
+again. While photos are being read, the device cannot be approved, and the screen asks for the order every
+two seconds until every photo is read.
+
 **Photos:** An upload is accepted only if Pillow can open it as a JPEG or PNG within the size and
 pixel limits; the file name and declared type are ignored. Large photos are scaled down to 4000 px
 on the long side instead of being refused. The photo is turned upright using its EXIF orientation and
 written again as a new JPEG from its pixels, which removes GPS position, camera details and anything
 hidden in the file. It is stored on disk under a random name, and OCR reads this stored copy.
+An upload is all or nothing: if one photo is refused, the ones already written are deleted again.
 
 **Sign-in:** for now a demo sign-in (`Authorization: Demo <name>`) with a fixed list of users, so every
 change has a name on it. It sits behind an `Authenticator` port, so a real sign-in can replace it
 without touching the rest.
 
-**Docker image:** the OCR models are downloaded at build time and baked into the image (133 MB of
-about 1.6 GB), so the container starts without internet access and every copy runs the same model.
-PaddlePaddle publishes a Linux wheel only for x86_64, so the image is `linux/amd64`; on Apple Silicon
-it runs under Rosetta. The container runs as an unprivileged user.
+**Screens:** React + TypeScript with the open-source Siemens iX design system (community theme; the Siemens
+brand theme is a matter of one CSS file and one attribute). The browser talks to one origin only: in
+development Vite passes `/api` on to the backend, so the backend needs no CORS. The API types are generated
+from the backend's OpenAPI schema, so a renamed field breaks the build, not the screen. Server data lives in
+TanStack Query's cache; every change sends the ETag of the version on screen.
+
+**Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
+and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs
+the same model; at start-up the worker reads a test image, so a broken OCR stops it there instead of on the
+first real photo. PaddlePaddle publishes a Linux wheel only for x86_64, so the image is `linux/amd64`; on Apple
+Silicon it runs under Rosetta. The containers run as an unprivileged user. PaddlePaddle 3.3 crashes on x86
+with oneDNN turned on (Paddle issue #77340, fixed but not released yet), so oneDNN is off by default
+(`OCR_ENABLE_MKLDNN`).
 
 **Data privacy:** Company photos and documents are never committed to this repository.
 Tests, examples and this README use made-up order, ID and serial numbers.
@@ -90,27 +110,34 @@ confirm it with a warning.
 .
 ├── backend/
 │   ├── app/core/
-│   │   ├── domain/    # order, panel, device, field status rules, format rules
-│   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, sign-in
-│   │   └── use_cases/ # create order, add panel/device, read photos, confirm, approve, list
+│   │   ├── domain/    # order, panel, device, photo and field status rules, format rules
+│   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, reading queue, sign-in
+│   │   └── use_cases/ # orders, uploading photos, reading one photo, review and approval, lists
 │   ├── app/adapters/inbound/api/           # FastAPI routes, request/response schemas, error mapping
-│   ├── app/adapters/outbound/persistence/  # PostgreSQL tables and order repository
+│   ├── app/adapters/outbound/persistence/  # PostgreSQL tables, order repository and reading queue
 │   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
 │   ├── app/adapters/outbound/ocr/          # PaddleOCR, field extraction rules, crops for the LLM
 │   ├── app/adapters/outbound/auth/         # demo sign-in
 │   ├── app/settings.py # every setting, read from the environment
-│   ├── app/main.py     # composition root: builds the real adapters and the app
+│   ├── app/main.py     # composition root: builds the API and the reading worker
+│   ├── app/worker.py   # the reading worker process
 │   ├── migrations/     # Alembic migrations
 │   ├── tests/          # unit tests with in-memory fakes, architecture test,
 │   │                   # integration tests against PostgreSQL
-│   └── Dockerfile      # backend image with the OCR models baked in
+│   └── Dockerfile      # image for the API and the worker, with the OCR models baked in
+├── frontend/           # React + TypeScript + Siemens iX
+│   └── src/
+│       ├── api/        # the only code that talks to the backend; types generated from OpenAPI
+│       ├── session/    # demo sign-in
+│       ├── orders/     # order list and order page
+│       └── devices/    # device page: upload, reading status, fields
 ├── docs/
 ├── experiments/        # OCR engine comparison, not used by the app
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
 │   ├── easyocr/        # same for EasyOCR (separate env, both ship OpenCV)
 │   └── evaluation/     # field extraction rules, tests, scoring against hand-written labels
-├── docker-compose.yml  # PostgreSQL, a one-shot migration and the backend, reachable only from localhost
-├── Makefile            # shortcuts for running, migrations and backups
+├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API and the worker, reachable only from localhost
+├── Makefile            # shortcuts for running, local development, migrations and backups
 ├── .env.example
 └── CHANGELOG.md
 ```
@@ -123,36 +150,40 @@ builds reuse the cached layers and take seconds.
 
 ```bash
 cp .env.example .env   # change the password in all three places (letters, digits, - _ . ~ only)
-make up                # db, then migrations, then the backend
+make up                # db, then migrations, then the API and the reading worker
 ```
 
-Open http://localhost:8000/docs, click **Authorize** and enter `Demo ali`. The backend reports
-*healthy* (`docker compose ps`) once the OCR models are loaded.
+Open http://localhost:8000/docs, click **Authorize** and enter `Demo ali`, or start the screens with
+`make dev-ui` and open http://localhost:5173. Photos are kept in `data/photos` (git-ignored), shared by the
+API and the worker. Under emulation on a Mac the worker reads a photo much more slowly than natively; for
+day-to-day work use the local setup below.
 
 | Command | What it does |
 |---|---|
 | `make up` / `make down` | Start / stop everything; data stays in the `pgdata` and `photos` volumes |
-| `make logs` | Follow the backend log |
+| `make logs` | Follow the API and worker logs |
+| `make workers N=2` | Run N reading workers (each loads its own OCR models, about 0.5 GB) |
 | `make db-status` | Show the migration the database is at |
 | `make db-upgrade` | Apply pending migrations |
-| `make db-downgrade` | Undo the last migration (or `TO=<revision>`); asks first, takes a backup and stops the backend |
+| `make db-downgrade` | Undo the last migration (or `TO=<revision>`); asks first, takes a backup and stops the API and worker |
 | `make db-backup` | Dump the database to `data/backups/` (git-ignored) |
 | `make db-restore FILE=...` | Put a backup back |
 | `make db-check-migrations` | In a throwaway database: all migrations up, all down, up again, then compare with the code |
 
 Do not run `docker compose config` without `--quiet`: it prints the resolved file, passwords included.
 
-## Running the backend locally
+## Running locally
 
-For development, run only the database in Docker and the backend with [uv](https://docs.astral.sh/uv/),
-which reloads on every change:
+For development, run the database in Docker and everything else natively (fast OCR, reload on change),
+each in its own terminal:
 
 ```bash
-docker compose up -d db
-cd backend
-uv run --env-file ../.env alembic upgrade head
-uv run --env-file ../.env uvicorn app.main:create --factory --reload
+make dev-api       # database in Docker, migrations, API with --reload on :8000
+make dev-worker    # the reading worker
+make dev-ui        # the screens on http://localhost:5173
 ```
+
+After a change to the API, `cd frontend && npm run api:types` regenerates the screen's API types.
 
 ### Settings
 
@@ -167,9 +198,12 @@ All settings are environment variables, read in `backend/app/settings.py`.
 | `PHOTO_MAX_MB` | `40` | Largest accepted upload |
 | `PHOTO_MAX_SIDE` | `4000` | Long side photos are scaled down to |
 | `PHOTOS_PER_UPLOAD` | `5` | Photos per upload request |
-| `OCR_PRELOAD` | `false` (`true` in Docker) | Load the OCR models at start-up instead of on the first photo |
 | `OCR_DETECTION_MODEL` / `OCR_RECOGNITION_MODEL` | `PP-OCRv6_medium_det` / `_rec` | PaddleOCR models |
 | `OCR_RECOGNITION_MODEL_DIR` | empty | A fine-tuned recognition model on disk, used instead of the named one |
+| `OCR_ENABLE_MKLDNN` | `false` | oneDNN on x86; turn on once a PaddlePaddle release fixes issue #77340 |
+| `READING_IDLE_SECONDS` | `1` | How often an idle worker looks at the queue |
+| `READING_LEASE_MINUTES` | `10` | A photo held longer by a silent worker is given to another one |
+| `READING_MAX_ATTEMPTS` | `3` | Tries before a photo is marked as failed |
 
 ## API
 
@@ -179,19 +213,21 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | Method | Path | |
 |---|---|---|
 | GET | `/api/health` | Liveness check |
+| GET | `/api/me` | Who the sign-in header belongs to |
 | GET / POST | `/api/orders` | List orders with counts / create an order |
 | GET | `/api/orders/{order_no}` | One order with its panels, devices and fields |
 | POST | `/api/orders/{order_no}/panels` | Add a panel |
 | POST | `/api/orders/{order_no}/panels/{number}/no-devices` | Mark a panel as having no devices |
 | POST | `/api/orders/{order_no}/panels/{number}/devices` | Add a device |
-| POST | `/api/orders/{order_no}/devices/{device_id}/photos` | Upload photos and read them |
+| POST | `/api/orders/{order_no}/devices/{device_id}/photos` | Upload photos; answers `202` at once, the worker reads them |
+| POST | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry` | Queue a photo the reader gave up on again |
 | PUT | `/api/orders/{order_no}/devices/{device_id}/fields/{field_name}` | Confirm or correct a field |
 | POST | `/api/orders/{order_no}/devices/{device_id}/approve` / `reopen` | Approve a device / reopen it |
 | GET | `/api/photos/{name}` and `/api/photos/{name}/crop` | A stored photo / the region a value was read from |
 
 Errors share one shape (`error` code, `message`, optional `details`); unexpected errors never show internals.
 
-## Running the backend tests
+## Running the tests
 
 The core is plain Python with no third-party dependencies, so it is tested without OCR, an LLM or a database.
 
@@ -206,6 +242,12 @@ The integration tests need a separate, empty database. They are skipped when `TE
 ```bash
 docker compose exec db createdb -U lvapp lvapp_test   # once, from the repository root
 cd backend && uv run --env-file ../.env pytest
+```
+
+The screens are checked by the TypeScript compiler and oxlint:
+
+```bash
+cd frontend && npm run build && npm run lint
 ```
 
 A smoke test runs the real PaddleOCR on one photo of your own (it stays in the git-ignored `data/` folder):

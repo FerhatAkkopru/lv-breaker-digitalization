@@ -5,6 +5,35 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Added
+- Screens with React, TypeScript and Siemens iX: demo sign-in, order list, new order, order page with panels
+  and devices, device page with photo upload
+- The screen warns when a change was refused because the order changed meanwhile, and shows the current state
+- API types for the screens generated from the backend's OpenAPI schema
+- `GET /api/me`; the error shape is described in the OpenAPI schema
+- Reading queue: uploads are stored and answered at once (`202`), a separate reading worker reads the photos;
+  PostgreSQL table with `SKIP LOCKED`, leases for workers that stop answering, three tries before giving up
+- Reading status of each photo (waiting, read, failed with the reason) and `POST .../photos/{id}/retry`
+- Upload progress, reading progress and a "Try again" button on the device page; the page refreshes itself
+  while photos are being read
+- Worker service in Docker Compose, `make workers N=2`, and `make dev-api`, `dev-worker`, `dev-ui` for local work
+- Each photo's reading time in the worker log
+
+### Changed
+- An upload is all or nothing: photos written before a refusal are deleted again
+- A device cannot be approved while its photos are being read
+- The API no longer loads the OCR models; `OCR_PRELOAD` is gone
+- Photos are kept in `data/photos`, shared by the API, the worker and a locally run backend
+- The second opinion of the LLM is asked once the device's last photo is read, on the region cut from the stored photo
+- Dockerfile copies the models before the code, so a code change does not rebuild the model layer
+
+### Fixed
+- OCR crashed in Docker: PaddlePaddle 3.3 fails on x86 with oneDNN; oneDNN is off by default (`OCR_ENABLE_MKLDNN`),
+  and the worker reads a test image at start-up so such a failure shows at once
+- A screen refresh that started before a change could overwrite the newer order in the screen's cache
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
