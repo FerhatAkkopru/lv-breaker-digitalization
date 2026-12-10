@@ -60,3 +60,10 @@ def test_ocr_models_default_to_the_measured_ones_and_can_be_changed():
 def test_onednn_is_off_unless_turned_on():
     assert Settings.from_env(BASE).ocr_enable_mkldnn is False
     assert Settings.from_env({**BASE, "OCR_ENABLE_MKLDNN": "true"}).ocr_enable_mkldnn is True
+
+
+def test_reading_worker_settings_have_sensible_defaults_and_limits():
+    settings = Settings.from_env(BASE)
+    assert (settings.reading_idle_seconds, settings.reading_lease_minutes, settings.reading_max_attempts) == (1.0, 10, 3)
+    with pytest.raises(SettingsError, match="READING_MAX_ATTEMPTS"):
+        Settings.from_env({**BASE, "READING_MAX_ATTEMPTS": "0"})

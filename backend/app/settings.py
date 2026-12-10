@@ -27,6 +27,9 @@ class Settings:
     ocr_recognition_model: str = "PP-OCRv6_medium_rec"
     ocr_recognition_model_dir: str | None = None  # a fine-tuned model on disk, used instead of the named one
     ocr_enable_mkldnn: bool = False  # oneDNN crashes in PaddlePaddle 3.3.x on x86; see paddle_ocr_reader.py
+    reading_idle_seconds: float = 1.0  # how often an idle worker looks at the queue
+    reading_lease_minutes: int = 10  # a photo held longer by a silent worker is given to another one
+    reading_max_attempts: int = 3  # tries before a photo is marked as failed
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -43,6 +46,9 @@ class Settings:
             ocr_recognition_model=env.get("OCR_RECOGNITION_MODEL", "").strip() or "PP-OCRv6_medium_rec",
             ocr_recognition_model_dir=env.get("OCR_RECOGNITION_MODEL_DIR", "").strip() or None,
             ocr_enable_mkldnn=_flag(env, "OCR_ENABLE_MKLDNN", False),
+            reading_idle_seconds=_number(env, "READING_IDLE_SECONDS", 1.0, float, 0.1, 60.0),
+            reading_lease_minutes=_number(env, "READING_LEASE_MINUTES", 10, int, 1, 120),
+            reading_max_attempts=_number(env, "READING_MAX_ATTEMPTS", 3, int, 1, 10),
         )
 
 

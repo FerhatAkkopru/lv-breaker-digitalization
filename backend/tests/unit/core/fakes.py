@@ -9,6 +9,7 @@ from app.core.domain.entities import Order
 from app.core.domain.errors import ConcurrentModification
 from app.core.ports.ocr_reader import DetectedField
 from app.core.ports.order_repository import OrderSummary
+from app.core.ports.reading_queue import ReadingJob
 
 
 class InMemoryOrderRepository:
@@ -93,3 +94,21 @@ class FakeVisionReader:
     def read_field(self, image: bytes, field: FieldSpec) -> str | None:
         self.calls.append((image, field.name))
         return self._answers.get((image, field.name))
+
+
+class FakeReadingQueue:
+    """Hands out the jobs it was given, in order, and records what happened to each."""
+
+    def __init__(self, jobs: list[ReadingJob] | None = None) -> None:
+        self.waiting = list(jobs or [])
+        self.finished: list[ReadingJob] = []
+        self.released: list[tuple[ReadingJob, str]] = []
+
+    def claim_next(self) -> ReadingJob | None:
+        return self.waiting.pop(0) if self.waiting else None
+
+    def finish(self, job: ReadingJob) -> None:
+        self.finished.append(job)
+
+    def release(self, job: ReadingJob, error: str) -> None:
+        self.released.append((job, error))
