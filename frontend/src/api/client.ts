@@ -1,0 +1,79 @@
+// The only place that talks to the backend. Screens call the functions returned by createApi();
+// they never build URLs or headers themselves.
+//
+// - Every request carries the demo sign-in header of the current user.
+// - Every error answer has the backend's ErrorResponse shape and becomes an ApiError,
+//   so a screen can react to error.code (e.g. "concurrent_modification") instead of parsing text.
+// - Types come from the backend's OpenAPI schema (src/api/schema.d.ts, `npm run api:types`),
+//   so a renamed field breaks the build instead of the running screen.
+
+import type { components } from './schema'
+
+type Schemas = components['schemas']
+export type ErrorBody = Schemas['ErrorResponse']
+export type Me = Schemas['MeResponse']
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly details: ErrorBody['details']
+
+  constructor(status: number, body: ErrorBody) {
+    super(body.message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = body.error
+    this.details = body.details
+  }
+}
+
+/** An answer about an order comes with its version; a change must send it back (If-Match). */
+export interface Versioned<T> {
+  data: T
+  etag: string
+}
+
+interface RequestOptions {
+  body?: unknown
+  ifMatch?: string
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  try {
+    return new ApiError(response.status, (await response.json()) as ErrorBody)
+  } catch {
+    // Not our JSON shape, e.g. the proxy could not reach the backend.
+    return new ApiError(response.status, {
+      error: 'unreachable',
+      message: `The server answered ${response.status}. Is the backend running?`,
+    })
+  }
+}
+
+export function createApi(user: string) {
+  async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<Versioned<T>> {
+    const headers = new Headers({ Authorization: `Demo ${user}`, Accept: 'application/json' })
+    if (options.ifMatch) headers.set('If-Match', options.ifMatch)
+    if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+
+    let response: Response
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      })
+    } catch {
+      throw new ApiError(0, { error: 'unreachable', message: 'The server cannot be reached.' })
+    }
+    if (!response.ok) throw await readError(response)
+    return { data: (await response.json()) as T, etag: response.headers.get('ETag') ?? '' }
+  }
+
+  return {
+    /** Who the sign-in header belongs to; fails with 401 for an unknown name. */
+    me: async () => (await request<Me>('GET', '/api/me')).data,
+  }
+}
+
+export type Api = ReturnType<typeof createApi>
