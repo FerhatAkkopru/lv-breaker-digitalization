@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { IxContentHeader, IxEmptyState, IxPill, IxSpinner } from '@siemens/ix-react'
+import { ApiError, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import { localTime } from '../common/format'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
-import FieldReview from './FieldReview'
+import FieldReview, { type Decision } from './FieldReview'
 import FieldTable from './FieldTable'
 import PhotoTile from './PhotoTile'
 import PhotoUpload from './PhotoUpload'
@@ -26,8 +27,14 @@ export default function DevicePage() {
   const retry = useOrderChange(orderNo, (api, etag, photoId: string) =>
     api.retryPhoto(orderNo, etag, deviceId, photoId),
   )
-  const changes = [upload, retry]
-  const changeError = changes.find((change) => change.error)?.error
+  const confirm = useOrderChange(orderNo, (api, etag, input: Decision & { field: string }) =>
+    api.confirmField(orderNo, etag, deviceId, input.field, input.value, input.acceptInvalidFormat),
+  )
+  const changes = [upload, retry, confirm]
+  // A value refused for its format is answered inside the field's panel (keep it anyway?), not as an error bar.
+  const changeError = changes
+    .map((change) => change.error)
+    .find((error) => error && !(error instanceof ApiError && error.code === 'invalid_format'))
 
   // Closing the page while files are still being sent would lose them; reading continues on the server.
   useEffect(() => {
@@ -55,7 +62,27 @@ export default function DevicePage() {
     fields.find((field) => field.name === searchParams.get('field')) ??
     fields.find((field) => field.status === 'needs_review') ??
     fields[0]
-  const selectField = (name: string) => setSearchParams({ field: name }, { replace: true })
+  const selectField = (name: string) => {
+    confirm.reset()
+    setSearchParams({ field: name }, { replace: true })
+  }
+
+  /** Saves a decision; then goes on to the next field that still waits for a person, if there is one. */
+  function decide(field: Field, decision: Decision) {
+    changes.forEach((change) => change.reset())
+    confirm.mutate(
+      { field: field.name, ...decision },
+      {
+        onSuccess: (result) => {
+          const updated = result.data.panels.flatMap((p) => p.devices).find((d) => d.id === deviceId)
+          const all = updated?.fields ?? []
+          const at = all.findIndex((candidate) => candidate.name === field.name)
+          const next = [...all.slice(at + 1), ...all.slice(0, at)].find((f) => f.status === 'needs_review')
+          if (next) setSearchParams({ field: next.name }, { replace: true })
+        },
+      },
+    )
+  }
 
   function startUpload(files: File[]) {
     changes.forEach((change) => change.reset())
@@ -139,7 +166,17 @@ export default function DevicePage() {
                   <section className="card">
                     <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
                   </section>
-                  {selectedField && <FieldReview field={selectedField} photos={device.photos} />}
+                  {selectedField && (
+                    <FieldReview
+                      key={selectedField.name}
+                      field={selectedField}
+                      photos={device.photos}
+                      editable={device.status === 'draft'}
+                      busy={confirm.isPending}
+                      error={confirm.error}
+                      onDecide={(decision) => decide(selectedField, decision)}
+                    />
+                  )}
                 </div>
               </>
             ) : (

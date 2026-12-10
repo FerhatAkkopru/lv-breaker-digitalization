@@ -1,17 +1,27 @@
-import { IxPill } from '@siemens/ix-react'
+import { IxButton, IxPill } from '@siemens/ix-react'
 import AuthImage from '../common/AuthImage'
 import type { ReadingGroup } from './readingGroups'
 
 const MAX_CROPS = 3
 
+export interface CardActions {
+  onUse: () => void
+  onEdit: () => void
+  busy: boolean
+  /** The person already confirmed exactly this value; choosing it again would change nothing. */
+  chosen: boolean
+}
+
 interface Props {
   group: ReadingGroup
   /** 1-based number of a photo on this page, to say where a value was read. */
   photoNumber: (photoId: string | null | undefined) => number | undefined
+  /** Missing when the field cannot be changed, e.g. on an approved device. */
+  actions?: CardActions
 }
 
 /** One value a reader found, with how sure it was and the regions of the photos it was read from. */
-export default function ReadingCard({ group, photoNumber }: Props) {
+export default function ReadingCard({ group, photoNumber, actions }: Props) {
   const numbers = [...new Set(group.readings.map((reading) => photoNumber(reading.photo_id)))]
     .filter((number) => number !== undefined)
     .sort((a, b) => a - b)
@@ -49,6 +59,17 @@ export default function ReadingCard({ group, photoNumber }: Props) {
         </div>
       ) : (
         <p className="muted reading-card__no-crop">No region to show for this reading.</p>
+      )}
+
+      {actions && (
+        <div className="reading-card__actions">
+          <IxButton disabled={actions.busy || actions.chosen} onClick={actions.onUse}>
+            {actions.chosen ? 'Chosen' : 'Use this value'}
+          </IxButton>
+          <IxButton variant="subtle-primary" disabled={actions.busy} onClick={actions.onEdit}>
+            Edit
+          </IxButton>
+        </div>
       )}
     </article>
   )

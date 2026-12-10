@@ -179,6 +179,10 @@ body {
   gap: 1rem;
 }
 
+.conflict ix-button {
+  flex-shrink: 0; /* the sentence wraps, the button keeps its whole label */
+}
+
 .device-list__link {
   color: var(--si-sys-color-text-primary);
   text-decoration: none;
@@ -373,4 +377,30 @@ body {
 .reading-card__no-crop {
   margin: 0;
   font-size: 0.75rem;
+}
+
+.reading-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto; /* the buttons line up at the bottom of cards of different heights */
+  padding-top: 0.25rem;
+}
+
+.field-review__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--si-sys-color-border-2);
+}
+
+.field-review__entry ix-input {
+  flex: 1 1 16rem;
+}
+
+.field-review__entry-actions {
+  display: flex;
+  gap: 0.5rem;
 }
