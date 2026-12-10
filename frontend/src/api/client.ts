@@ -18,6 +18,8 @@ export type NewOrder = Schemas['CreateOrderRequest']
 export type Panel = Schemas['PanelResponse']
 export type Device = Schemas['DeviceResponse']
 export type DeviceType = Schemas['DeviceType']
+export type Field = Schemas['FieldResponse']
+export type Reading = Schemas['ReadingResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
 
 /** Details of a 412: who changed the order after this screen loaded it. */
@@ -69,14 +71,16 @@ export function createApi(user: string) {
   async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<Versioned<T>> {
     const headers = new Headers({ Authorization: `Demo ${user}`, Accept: 'application/json' })
     if (options.ifMatch) headers.set('If-Match', options.ifMatch)
-    if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+    const isForm = options.body instanceof FormData
+    // For a form the browser sets the multipart Content-Type itself, with its boundary.
+    if (options.body !== undefined && !isForm) headers.set('Content-Type', 'application/json')
 
     let response: Response
     try {
       response = await fetch(path, {
         method,
         headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
       })
     } catch {
       throw new ApiError(0, { error: 'unreachable', message: 'The server cannot be reached.' })
@@ -111,6 +115,23 @@ export function createApi(user: string) {
         ifMatch: etag,
       })
       return { data: created.data.order, etag: created.etag, deviceId: created.data.id }
+    },
+
+    /** Uploads photos of one device; the backend reads them right away, so this can take a few seconds. */
+    uploadPhotos: (orderNo: string, etag: string, deviceId: string, files: File[]) => {
+      const form = new FormData()
+      files.forEach((file) => form.append('files', file))
+      return request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos`, { body: form, ifMatch: etag })
+    },
+
+    /**
+     * A stored photo or a crop of it. Photo addresses need the sign-in header too, which an <img src>
+     * cannot send, so the screen fetches the image here and shows it through a blob: address.
+     */
+    fetchImage: async (path: string): Promise<Blob> => {
+      const response = await fetch(path, { headers: { Authorization: `Demo ${user}` } })
+      if (!response.ok) throw await readError(response)
+      return response.blob()
     },
   }
 }

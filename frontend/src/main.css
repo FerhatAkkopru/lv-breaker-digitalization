@@ -176,3 +176,40 @@ body {
   align-items: center;
   gap: 1rem;
 }
+
+.device-list__link {
+  color: var(--si-sys-color-text-primary);
+  text-decoration: none;
+}
+
+.device-list__link:hover,
+.device-list__link:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- device page ---------------------------------------------------------------- */
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.photo-grid__image {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--si-sys-sizing-border-radius-sm);
+}
+
+.image-placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 4rem;
+  color: var(--si-sys-color-text-secondary);
+  background-color: var(--si-sys-color-background-1);
+}
+
+.warning-text {
+  color: var(--si-sys-color-text-warning, var(--si-sys-color-warning));
+}

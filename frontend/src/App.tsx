@@ -11,6 +11,7 @@ import {
   IxMenuItem,
 } from '@siemens/ix-react'
 import NotFound from './common/NotFound'
+import DevicePage from './devices/DevicePage'
 import OrderPage from './orders/OrderPage'
 import OrdersPage from './orders/OrdersPage'
 import SignIn from './session/SignIn'
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/orders" replace />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:orderNo" element={<OrderPage />} />
+          <Route path="/orders/:orderNo/devices/:deviceId" element={<DevicePage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </IxContent>

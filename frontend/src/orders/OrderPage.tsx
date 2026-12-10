@@ -29,6 +29,12 @@ export default function OrderPage() {
     change.mutate(input)
   }
 
+  /** A new device goes straight to its own page, where its photos are uploaded. */
+  function addDeviceTo(panel: number) {
+    changes.forEach((other) => other.reset())
+    addDevice.mutate(panel, { onSuccess: (result) => navigate(`/orders/${orderNo}/devices/${result.deviceId}`) })
+  }
+
   function reload() {
     changes.forEach((change) => change.reset())
     void order.refetch()
@@ -94,9 +100,10 @@ export default function OrderPage() {
             {data.panels.map((panel) => (
               <PanelCard
                 key={panel.number}
+                orderNo={orderNo}
                 panel={panel}
                 busy={busy}
-                onAddDevice={() => start(addDevice, panel.number)}
+                onAddDevice={() => addDeviceTo(panel.number)}
                 onMarkEmpty={() => start(markEmpty, panel.number)}
               />
             ))}

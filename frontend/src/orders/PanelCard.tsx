@@ -1,8 +1,10 @@
+import { Link } from 'react-router'
 import { IxButton, IxPill } from '@siemens/ix-react'
 import type { Device, Panel } from '../api/client'
 import { DEVICE_TYPE_LABEL } from './labels'
 
 interface Props {
+  orderNo: string
   panel: Panel
   busy: boolean
   onAddDevice: () => void
@@ -26,7 +28,7 @@ function deviceStatus(device: Device) {
   )
 }
 
-export default function PanelCard({ panel, busy, onAddDevice, onMarkEmpty }: Props) {
+export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmpty }: Props) {
   return (
     <section className="card panel" aria-label={`Panel ${panel.number}`}>
       <header className="panel__header">
@@ -50,9 +52,9 @@ export default function PanelCard({ panel, busy, onAddDevice, onMarkEmpty }: Pro
         <ul className="device-list">
           {panel.devices.map((device, index) => (
             <li key={device.id} className="device-list__item">
-              <span>
+              <Link to={`/orders/${orderNo}/devices/${device.id}`} className="device-list__link">
                 {DEVICE_TYPE_LABEL[device.device_type]} {index + 1}
-              </span>
+              </Link>
               <span className="muted">
                 {device.photos.length} photo{device.photos.length === 1 ? '' : 's'}
               </span>
