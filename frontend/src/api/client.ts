@@ -18,6 +18,7 @@ export type NewOrder = Schemas['CreateOrderRequest']
 export type Panel = Schemas['PanelResponse']
 export type Device = Schemas['DeviceResponse']
 export type DeviceType = Schemas['DeviceType']
+export type Photo = Schemas['PhotoResponse']
 export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
@@ -117,12 +118,44 @@ export function createApi(user: string) {
       return { data: created.data.order, etag: created.etag, deviceId: created.data.id }
     },
 
-    /** Uploads photos of one device; the backend reads them right away, so this can take a few seconds. */
-    uploadPhotos: (orderNo: string, etag: string, deviceId: string, files: File[]) => {
-      const form = new FormData()
-      files.forEach((file) => form.append('files', file))
-      return request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos`, { body: form, ifMatch: etag })
-    },
+    /**
+     * Uploads photos of one device. The backend stores and queues them and answers at once (202);
+     * the reading worker reads them afterwards. `onProgress` gets 0..1 while the files are sent,
+     * which fetch() cannot report, so this one request uses XMLHttpRequest.
+     */
+    uploadPhotos: (
+      orderNo: string,
+      etag: string,
+      deviceId: string,
+      files: File[],
+      onProgress?: (fraction: number) => void,
+    ): Promise<Versioned<Order>> =>
+      new Promise((resolve, reject) => {
+        const form = new FormData()
+        files.forEach((file) => form.append('files', file))
+        const xhr = new XMLHttpRequest()
+        xhr.open('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos`)
+        xhr.setRequestHeader('Authorization', `Demo ${user}`)
+        xhr.setRequestHeader('Accept', 'application/json')
+        xhr.setRequestHeader('If-Match', etag)
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress?.(event.loaded / event.total)
+        }
+        xhr.onload = () => {
+          const response = new Response(xhr.responseText, { status: xhr.status })
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve({ data: JSON.parse(xhr.responseText) as Order, etag: xhr.getResponseHeader('ETag') ?? '' })
+          } else {
+            void readError(response).then(reject)
+          }
+        }
+        xhr.onerror = () => reject(new ApiError(0, { error: 'unreachable', message: 'The server cannot be reached.' }))
+        xhr.send(form)
+      }),
+
+    /** Puts a photo the reader gave up on back in the queue. */
+    retryPhoto: (orderNo: string, etag: string, deviceId: string, photoId: string) =>
+      request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos/${photoId}/retry`, { ifMatch: etag }),
 
     /**
      * A stored photo or a crop of it. Photo addresses need the sign-in header too, which an <img src>

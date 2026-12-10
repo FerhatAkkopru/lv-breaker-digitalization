@@ -22,7 +22,11 @@ from app.core.domain.errors import (
     PanelHasDevices,
     PanelMarkedEmpty,
     PanelNotFound,
+    PhotoNotFailed,
+    PhotoNotPending,
+    PhotosStillBeingRead,
     UnknownField,
+    UnknownPhoto,
 )
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Field, FieldStatus, Reading
 
@@ -32,10 +36,19 @@ class DeviceStatus(StrEnum):
     APPROVED = "approved"
 
 
-@dataclass(frozen=True)
+class PhotoStatus(StrEnum):
+    PENDING = "pending"  # stored, waiting for the reading worker
+    READ = "read"  # OCR (and, if needed, the LLM) has read it
+    FAILED = "failed"  # the reader gave up; the user can try again
+
+
+@dataclass
 class Photo:
     id: UUID
     stored_name: str  # random name given by the storage, never the uploaded file name
+    # Photos stored before reading moved to the queue were read during the upload, so READ is the default.
+    status: PhotoStatus = PhotoStatus.READ
+    error: str | None = None  # why reading failed, shown to the user
 
 
 @dataclass
@@ -63,9 +76,37 @@ class Device:
     def fields_needing_review(self) -> list[str]:
         return [name for name, f in self.fields.items() if f.status is FieldStatus.NEEDS_REVIEW]
 
+    @property
+    def photos_being_read(self) -> list[Photo]:
+        return [photo for photo in self.photos if photo.status is PhotoStatus.PENDING]
+
+    def photo(self, photo_id: UUID) -> Photo:
+        for photo in self.photos:
+            if photo.id == photo_id:
+                return photo
+        raise UnknownPhoto(photo_id)
+
     def add_photo(self, photo: Photo) -> None:
         self._ensure_draft()
         self.photos.append(photo)
+
+    def finish_reading(self, photo_id: UUID) -> None:
+        """The reader is done with this photo; its readings were added with add_reading()."""
+        self._pending(photo_id).status = PhotoStatus.READ
+
+    def fail_reading(self, photo_id: UUID, error: str) -> None:
+        photo = self._pending(photo_id)
+        photo.status = PhotoStatus.FAILED
+        photo.error = error
+
+    def retry_reading(self, photo_id: UUID) -> None:
+        """A person asks for a photo the reader gave up on to be read again."""
+        self._ensure_draft()
+        photo = self.photo(photo_id)
+        if photo.status is not PhotoStatus.FAILED:
+            raise PhotoNotFailed(photo_id)
+        photo.status = PhotoStatus.PENDING
+        photo.error = None
 
     def add_reading(
         self, field_name: str, reading: Reading, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD
@@ -81,6 +122,8 @@ class Device:
 
     def approve(self, user: str) -> None:
         self._ensure_draft()
+        if reading := self.photos_being_read:  # their readings could still change the fields
+            raise PhotosStillBeingRead(len(reading))
         if pending := self.fields_needing_review:
             raise DeviceNotReviewed(pending)
         self.status = DeviceStatus.APPROVED
@@ -90,6 +133,12 @@ class Device:
         """Back to draft, e.g. to fix a value after approval."""
         self.status = DeviceStatus.DRAFT
         self.approved_by = None
+
+    def _pending(self, photo_id: UUID) -> Photo:
+        photo = self.photo(photo_id)
+        if photo.status is not PhotoStatus.PENDING:
+            raise PhotoNotPending(photo_id)
+        return photo
 
     def _field(self, name: str) -> Field:
         try:

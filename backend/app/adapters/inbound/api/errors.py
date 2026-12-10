@@ -23,6 +23,7 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.PanelNotFound, 404, "not_found"),
     (errors.DeviceNotFound, 404, "not_found"),
     (errors.PhotoNotFound, 404, "not_found"),
+    (errors.UnknownPhoto, 404, "not_found"),
     (errors.UnknownField, 404, "not_found"),
     (errors.ConcurrentModification, 412, "concurrent_modification"),
     (errors.OrderAlreadyExists, 409, "already_exists"),
@@ -31,6 +32,9 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.DeviceAlreadyApproved, 409, "device_approved"),
     (errors.PanelMarkedEmpty, 409, "panel_marked_empty"),
     (errors.PanelHasDevices, 409, "panel_has_devices"),
+    (errors.PhotosStillBeingRead, 409, "photos_being_read"),
+    (errors.PhotoNotFailed, 409, "photo_not_failed"),
+    (errors.PhotoNotPending, 409, "photo_not_pending"),
     (errors.InvalidFieldValue, 422, "invalid_format"),
     (errors.MissingRequiredValue, 422, "value_required"),
     (errors.InvalidPhoto, 422, "invalid_photo"),
@@ -62,6 +66,8 @@ def _details(error: errors.DomainError) -> dict | None:
         }
     if isinstance(error, errors.DeviceNotReviewed):
         return {"fields": error.fields}
+    if isinstance(error, errors.PhotosStillBeingRead):
+        return {"count": error.count}
     return None
 
 

@@ -2,6 +2,8 @@
 
 from typing import Protocol
 
+from app.core.domain.fields import Box
+
 
 class PhotoStorage(Protocol):
     def save(self, data: bytes) -> str:
@@ -15,4 +17,12 @@ class PhotoStorage(Protocol):
 
     def load(self, stored_name: str) -> bytes:
         """Return the stored (cleaned) image. Raises PhotoNotFound for an unknown or malformed name."""
+        ...
+
+    def crop(self, stored_name: str, box: Box) -> bytes:
+        """Return the region (x1, y1, x2, y2) of a stored photo as an image, e.g. to show it to the LLM."""
+        ...
+
+    def delete(self, stored_name: str) -> None:
+        """Remove a stored photo; nothing happens if it does not exist."""
         ...

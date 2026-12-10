@@ -161,3 +161,24 @@ def test_names_the_storage_did_not_generate_are_refused(storage, name):
 def test_unknown_photo_raises(storage):
     with pytest.raises(PhotoNotFound):
         storage.load("0" * 32 + ".jpg")
+
+
+def test_crop_returns_the_region_clipped_to_the_photo(storage):
+    name = storage.save(image_bytes(size=(200, 100)))
+    crop = Image.open(BytesIO(storage.crop(name, (150, 50, 260, 140))))
+    assert crop.size == (50, 50)  # the part outside the photo is left out
+
+
+def test_crop_outside_the_photo_is_refused(storage):
+    name = storage.save(image_bytes(size=(200, 100)))
+    with pytest.raises(ValueError):
+        storage.crop(name, (300, 300, 400, 400))
+
+
+def test_delete_removes_the_photo_and_ignores_unknown_names(storage, tmp_path):
+    name = storage.save(image_bytes())
+    storage.delete(name)
+    storage.delete(name)  # already gone: no error
+    storage.delete("../../etc/passwd")  # never touches anything outside the storage
+    with pytest.raises(PhotoNotFound):
+        storage.load(name)

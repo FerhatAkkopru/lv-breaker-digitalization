@@ -115,6 +115,32 @@ class PhotoNotFound(DomainError):
         self.stored_name = stored_name
 
 
+class UnknownPhoto(DomainError):
+    def __init__(self, photo_id: object):
+        super().__init__(f"photo {photo_id} does not belong to this device")
+        self.photo_id = photo_id
+
+
+class PhotoNotPending(DomainError):
+    """The reading worker got a photo that is no longer waiting to be read."""
+
+    def __init__(self, photo_id: object):
+        super().__init__(f"photo {photo_id} is not waiting to be read")
+        self.photo_id = photo_id
+
+
+class PhotoNotFailed(DomainError):
+    def __init__(self, photo_id: object):
+        super().__init__(f"photo {photo_id} was not refused by the reader, so there is nothing to retry")
+        self.photo_id = photo_id
+
+
+class PhotosStillBeingRead(DomainError):
+    def __init__(self, count: int):
+        super().__init__(f"{count} photo(s) of this device are still being read; approve it after that")
+        self.count = count
+
+
 class NotAuthenticated(DomainError):
     def __init__(self, reason: str = "sign in first"):
         super().__init__(reason)

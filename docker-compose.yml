@@ -1,6 +1,7 @@
-# Whole system: PostgreSQL, a one-shot migration and the backend.
+# Whole system: PostgreSQL, a one-shot migration, the API and the reading worker.
 #
-#   docker compose up -d --build
+#   make up                                   (docker compose up -d --build)
+#   docker compose up -d --scale worker=2     more workers, each with its own OCR models (~0.5 GB)
 #
 # Values come from .env next to this file (never committed; see .env.example).
 # Do not run `docker compose config` without --quiet: it prints the resolved
@@ -8,13 +9,18 @@
 
 x-database-url: &database-url "postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}"
 
-# migrate and backend run the same image. PaddlePaddle has only an x86_64 wheel,
+# migrate, backend and worker run the same image. PaddlePaddle has only an x86_64 wheel,
 # so it is always linux/amd64 (Rosetta on Apple Silicon).
 x-backend-image: &backend-image
   image: lv-backend:dev
   platform: linux/amd64
   build:
     context: ./backend
+
+# Photos live in data/photos of this folder (git-ignored), shared by the API and the worker,
+# and by a backend run directly on the Mac during development, so all of them see the same files.
+# On a Linux server the folder must be writable by the container user (uid 10001).
+x-photos: &photos ./data/photos:/data/photos
 
 services:
   db:
@@ -34,7 +40,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Brings the schema up to date, then exits. backend waits for it to succeed.
+  # Brings the schema up to date, then exits. backend and worker wait for it to succeed.
   migrate:
     <<: *backend-image
     command: ["alembic", "upgrade", "head"]
@@ -47,21 +53,20 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The API. Uploads only store and queue photos, so it stays fast while the worker reads.
   backend:
     <<: *backend-image
     environment:
       DATABASE_URL: *database-url
       DEMO_USERS: ${DEMO_USERS:-ali,ayse}
       # Empty means "use the default in app/settings.py".
-      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-}
       PHOTO_MAX_MB: ${PHOTO_MAX_MB:-}
       PHOTO_MAX_SIDE: ${PHOTO_MAX_SIDE:-}
       PHOTOS_PER_UPLOAD: ${PHOTOS_PER_UPLOAD:-}
-      OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - photos:/data/photos
+      - *photos
     depends_on:
       db:
         condition: service_healthy
@@ -69,6 +74,28 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # Reads queued photos one at a time (OCR, later the LLM). Scale with --scale worker=N.
+  worker:
+    <<: *backend-image
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: *database-url
+      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-}
+      OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}
+      READING_IDLE_SECONDS: ${READING_IDLE_SECONDS:-}
+      READING_LEASE_MINUTES: ${READING_LEASE_MINUTES:-}
+      READING_MAX_ATTEMPTS: ${READING_MAX_ATTEMPTS:-}
+    volumes:
+      - *photos
+    healthcheck:
+      disable: true  # no HTTP port; a broken OCR makes it exit at start-up instead
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 2m  # SIGTERM lets it finish the photo it is reading
+
 volumes:
   pgdata:
-  photos:

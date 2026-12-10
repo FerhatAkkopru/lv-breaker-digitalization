@@ -1,23 +1,39 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { IxContentHeader, IxEmptyState, IxPill, IxSpinner } from '@siemens/ix-react'
-import AuthImage from '../common/AuthImage'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import { localTime } from '../common/format'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
 import FieldTable from './FieldTable'
+import PhotoTile from './PhotoTile'
 import PhotoUpload from './PhotoUpload'
 
 export default function DevicePage() {
   const { orderNo = '', deviceId = '' } = useParams()
   const navigate = useNavigate()
   const order = useOrder(orderNo)
-  const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
-    api.uploadPhotos(orderNo, etag, deviceId, files),
-  )
+  const [progress, setProgress] = useState<number | null>(null)
+  const [sending, setSending] = useState(0)
   const [rejected, setRejected] = useState<string | null>(null)
+
+  const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
+    api.uploadPhotos(orderNo, etag, deviceId, files, setProgress),
+  )
+  const retry = useOrderChange(orderNo, (api, etag, photoId: string) =>
+    api.retryPhoto(orderNo, etag, deviceId, photoId),
+  )
+  const changes = [upload, retry]
+  const changeError = changes.find((change) => change.error)?.error
+
+  // Closing the page while files are still being sent would lose them; reading continues on the server.
+  useEffect(() => {
+    if (!upload.isPending) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [upload.isPending])
 
   const data = order.data?.data
   const panel = data?.panels.find((candidate) => candidate.devices.some((device) => device.id === deviceId))
@@ -27,6 +43,21 @@ export default function DevicePage() {
 
   const title = device ? `${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}` : 'Device'
   const subtitle = panel ? `Order ${orderNo} · Panel ${panel.number}` : `Order ${orderNo}`
+  const waiting = device?.photos.filter((photo) => photo.status === 'pending').length ?? 0
+  const read = device?.photos.filter((photo) => photo.status === 'read').length ?? 0
+
+  function startUpload(files: File[]) {
+    changes.forEach((change) => change.reset())
+    setRejected(null)
+    setSending(files.length)
+    setProgress(0)
+    upload.mutate(files, { onSettled: () => setProgress(null) })
+  }
+
+  function startRetry(photoId: string) {
+    changes.forEach((change) => change.reset())
+    retry.mutate(photoId)
+  }
 
   return (
     <>
@@ -47,6 +78,11 @@ export default function DevicePage() {
               ) : (
                 <IxPill variant="neutral">Draft</IxPill>
               )}
+              {waiting > 0 && (
+                <span className="reading-progress" role="status">
+                  <IxSpinner size="xs" /> Reading photos: {read} of {read + waiting} done
+                </span>
+              )}
               {data?.last_changed_at && (
                 <span className="muted">
                   Last change to the order: {data.last_changed_by ?? 'unknown'} · {localTime(data.last_changed_at)}
@@ -55,9 +91,9 @@ export default function DevicePage() {
             </div>
 
             <ChangeError
-              error={upload.error}
+              error={changeError}
               onReload={() => {
-                upload.reset()
+                changes.forEach((change) => change.reset())
                 void order.refetch()
               }}
             />
@@ -65,33 +101,31 @@ export default function DevicePage() {
 
             {device.status === 'draft' && (
               <section className="card">
-                <PhotoUpload
-                  busy={upload.isPending}
-                  onRejected={setRejected}
-                  onUpload={(files) => {
-                    setRejected(null)
-                    upload.reset()
-                    upload.mutate(files)
-                  }}
-                />
+                <PhotoUpload progress={progress} count={sending} onRejected={setRejected} onUpload={startUpload} />
               </section>
             )}
 
             {device.photos.length > 0 && (
               <section className="photo-grid" aria-label="Photos">
                 {device.photos.map((photo, photoIndex) => (
-                  <AuthImage
+                  <PhotoTile
                     key={photo.id}
-                    src={photo.url}
+                    photo={photo}
                     alt={`Photo ${photoIndex + 1} of ${title}`}
-                    className="photo-grid__image"
+                    busy={retry.isPending}
+                    onRetry={() => startRetry(photo.id)}
                   />
                 ))}
               </section>
             )}
 
             {device.photos.length > 0 ? (
-              <FieldTable fields={device.fields} />
+              <>
+                {waiting > 0 && (
+                  <p className="muted">Values can still change until every photo is read.</p>
+                )}
+                <FieldTable fields={device.fields} />
+              </>
             ) : (
               <IxEmptyState header="No photos yet" description="Upload photos of the labels; the fields are read from them." />
             )}

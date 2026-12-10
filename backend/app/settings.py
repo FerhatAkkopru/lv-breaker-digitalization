@@ -22,11 +22,13 @@ class Settings:
     photo_max_bytes: int = 40 * 1024 * 1024
     photo_max_side: int = 4000
     photos_per_upload: int = 5
-    ocr_preload: bool = False  # load OCR models at start-up (on in Docker; off locally so --reload stays fast)
     ocr_detection_model: str = "PP-OCRv6_medium_det"
     ocr_recognition_model: str = "PP-OCRv6_medium_rec"
     ocr_recognition_model_dir: str | None = None  # a fine-tuned model on disk, used instead of the named one
     ocr_enable_mkldnn: bool = False  # oneDNN crashes in PaddlePaddle 3.3.x on x86; see paddle_ocr_reader.py
+    reading_idle_seconds: float = 1.0  # how often an idle worker looks at the queue
+    reading_lease_minutes: int = 10  # a photo held longer by a silent worker is given to another one
+    reading_max_attempts: int = 3  # tries before a photo is marked as failed
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -38,11 +40,13 @@ class Settings:
             photo_max_bytes=_number(env, "PHOTO_MAX_MB", 40, int, 1, 200) * 1024 * 1024,
             photo_max_side=_number(env, "PHOTO_MAX_SIDE", 4000, int, 500, 20000),
             photos_per_upload=_number(env, "PHOTOS_PER_UPLOAD", 5, int, 1, 50),
-            ocr_preload=_flag(env, "OCR_PRELOAD", False),
             ocr_detection_model=env.get("OCR_DETECTION_MODEL", "").strip() or "PP-OCRv6_medium_det",
             ocr_recognition_model=env.get("OCR_RECOGNITION_MODEL", "").strip() or "PP-OCRv6_medium_rec",
             ocr_recognition_model_dir=env.get("OCR_RECOGNITION_MODEL_DIR", "").strip() or None,
             ocr_enable_mkldnn=_flag(env, "OCR_ENABLE_MKLDNN", False),
+            reading_idle_seconds=_number(env, "READING_IDLE_SECONDS", 1.0, float, 0.1, 60.0),
+            reading_lease_minutes=_number(env, "READING_LEASE_MINUTES", 10, int, 1, 120),
+            reading_max_attempts=_number(env, "READING_MAX_ATTEMPTS", 3, int, 1, 10),
         )
 
 

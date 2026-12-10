@@ -41,14 +41,10 @@ def test_bad_numbers_are_refused_with_the_setting_name(name, value):
         Settings.from_env({**BASE, name: value})
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("true", True), ("1", True), ("False", False), ("", False)])
-def test_ocr_preload_flag(raw, expected):
-    assert Settings.from_env({**BASE, "OCR_PRELOAD": raw}).ocr_preload is expected
-
 
 def test_unclear_flag_is_refused():
-    with pytest.raises(SettingsError, match="OCR_PRELOAD"):
-        Settings.from_env({**BASE, "OCR_PRELOAD": "maybe"})
+    with pytest.raises(SettingsError, match="OCR_ENABLE_MKLDNN"):
+        Settings.from_env({**BASE, "OCR_ENABLE_MKLDNN": "maybe"})
 
 
 def test_ocr_models_default_to_the_measured_ones_and_can_be_changed():
@@ -60,3 +56,10 @@ def test_ocr_models_default_to_the_measured_ones_and_can_be_changed():
 def test_onednn_is_off_unless_turned_on():
     assert Settings.from_env(BASE).ocr_enable_mkldnn is False
     assert Settings.from_env({**BASE, "OCR_ENABLE_MKLDNN": "true"}).ocr_enable_mkldnn is True
+
+
+def test_reading_worker_settings_have_sensible_defaults_and_limits():
+    settings = Settings.from_env(BASE)
+    assert (settings.reading_idle_seconds, settings.reading_lease_minutes, settings.reading_max_attempts) == (1.0, 10, 3)
+    with pytest.raises(SettingsError, match="READING_MAX_ATTEMPTS"):
+        Settings.from_env({**BASE, "READING_MAX_ATTEMPTS": "0"})

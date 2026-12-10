@@ -90,6 +90,8 @@ class FieldResponse(BaseModel):
 class PhotoResponse(BaseModel):
     id: UUID
     url: str
+    status: Literal["pending", "read", "failed"]  # pending: waiting for the reading worker
+    error: str | None  # why the reader gave up, when status is "failed"
 
 
 class DeviceResponse(BaseModel):
@@ -179,7 +181,10 @@ def device_response(device: Device) -> DeviceResponse:
         status=device.status.value,
         approved_by=device.approved_by,
         fields_needing_review=device.fields_needing_review,
-        photos=[PhotoResponse(id=photo.id, url=photo_url(photo.stored_name)) for photo in device.photos],
+        photos=[
+            PhotoResponse(id=photo.id, url=photo_url(photo.stored_name), status=photo.status.value, error=photo.error)
+            for photo in device.photos
+        ],
         fields=[_field_response(field, stored_names) for field in device.fields.values()],
     )
 

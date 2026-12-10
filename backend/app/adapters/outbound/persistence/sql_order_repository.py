@@ -17,7 +17,7 @@ from sqlalchemy import Connection, Engine, delete, distinct, func, insert, selec
 
 from app.adapters.outbound.persistence.tables import devices, fields, orders, panels, photos
 from app.core.domain.device_types import DeviceType
-from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo
+from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
 from app.core.domain.errors import ConcurrentModification
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
 from app.core.ports.order_repository import OrderSummary
@@ -65,7 +65,9 @@ class SqlOrderRepository:
             for p in conn.execute(
                 select(photos).where(photos.c.device_id.in_(device_ids)).order_by(photos.c.position)
             ):
-                photos_by_device.setdefault(p.device_id, []).append(Photo(p.id, p.stored_name))
+                photos_by_device.setdefault(p.device_id, []).append(
+                    Photo(p.id, p.stored_name, PhotoStatus(p.status), p.error)
+                )
             for f in conn.execute(select(fields).where(fields.c.device_id.in_(device_ids))):
                 fields_by_device.setdefault(f.device_id, []).append(f)
 
@@ -183,7 +185,14 @@ class SqlOrderRepository:
                     conn.execute(
                         insert(photos),
                         [
-                            {"id": p.id, "device_id": device.id, "position": i, "stored_name": p.stored_name}
+                            {
+                                "id": p.id,
+                                "device_id": device.id,
+                                "position": i,
+                                "stored_name": p.stored_name,
+                                "status": p.status.value,
+                                "error": p.error,
+                            }
                             for i, p in enumerate(device.photos)
                         ],
                     )

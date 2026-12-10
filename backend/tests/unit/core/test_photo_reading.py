@@ -1,0 +1,294 @@
+"""Uploading photos (fast) and the reading worker's use cases, with in-memory fakes. Values are made up."""
+
+from uuid import UUID
+
+import pytest
+
+from app.core.domain.device_types import DeviceType
+from app.core.domain.entities import PhotoStatus
+from app.core.domain.errors import (
+    ConcurrentModification,
+    DeviceAlreadyApproved,
+    InvalidPhoto,
+    PhotoNotFailed,
+    PhotoNotPending,
+    PhotosStillBeingRead,
+)
+from app.core.domain.fields import FieldStatus, Source
+from app.core.ports.ocr_reader import DetectedField
+from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder
+from app.core.use_cases.read_photo import READER, FailPhotoReading, ReadPhoto
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField
+from tests.unit.core.fakes import FakeOcrReader, FakeVisionReader, InMemoryOrderRepository, InMemoryPhotoStorage
+
+ORDER_NO = "1234567890"
+FRONT = b"front-photo"
+SIDE = b"side-photo"
+ID_BOX = (10, 20, 300, 60)
+
+VALUES = {
+    "mlfb": "3WA1234-5AB67-8CD9",
+    "mlfb_options": "A12 B34",
+    "id_no": "OE/123456789012",
+    "in_rating": "1000A",
+    "yellow_label": "-QA1 / -ABC01",
+}
+
+
+def detected(name, confidence=0.99, box=None, value=None) -> DetectedField:
+    return DetectedField(name, value or VALUES[name], confidence, False, None, box)
+
+
+STRONG_OCR = {
+    FRONT: [detected("id_no"), detected("in_rating"), detected("yellow_label")],
+    SIDE: [detected("mlfb"), detected("mlfb_options")],
+}
+
+
+class CountingOcr(FakeOcrReader):
+    def __init__(self, detections):
+        super().__init__(detections)
+        self.calls = 0
+
+    def read(self, image, device_type):
+        self.calls += 1
+        return super().read(image, device_type)
+
+
+@pytest.fixture
+def orders():
+    return InMemoryOrderRepository()
+
+
+@pytest.fixture
+def storage():
+    return InMemoryPhotoStorage()
+
+
+def setup_device(orders) -> UUID:
+    CreateOrder(orders).execute(ORDER_NO, user="tester")
+    AddPanel(orders).execute(ORDER_NO, 1, user="tester")
+    return AddDevice(orders).execute(ORDER_NO, 1, DeviceType.CIRCUIT_BREAKER, user="tester")
+
+
+def upload(orders, storage, images=(FRONT, SIDE)) -> tuple[UUID, list[UUID]]:
+    device_id = setup_device(orders)
+    photo_ids = AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, list(images), user="tester")
+    return device_id, photo_ids
+
+
+def device_of(orders, device_id):
+    return orders.get(ORDER_NO).device(device_id)
+
+
+# --- uploading --------------------------------------------------------------
+
+
+def test_upload_stores_the_photos_and_queues_them_without_reading(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+
+    device = device_of(orders, device_id)
+    assert [photo.id for photo in device.photos] == photo_ids
+    assert [photo.status for photo in device.photos] == [PhotoStatus.PENDING, PhotoStatus.PENDING]
+    assert all(field.readings == [] for field in device.fields.values())
+    assert set(storage.files.values()) == {FRONT, SIDE}
+
+
+def test_an_invalid_photo_rejects_the_whole_upload_and_leaves_no_files(orders):
+    def clean(data: bytes) -> bytes:
+        if data == b"not-an-image":
+            raise InvalidPhoto("not an image")
+        return data
+
+    storage = InMemoryPhotoStorage(clean)
+    device_id = setup_device(orders)
+    with pytest.raises(InvalidPhoto):
+        AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, [FRONT, b"not-an-image"], user="tester")
+
+    assert device_of(orders, device_id).photos == []
+    assert storage.files == {}  # the front photo written before the refusal was deleted again
+
+
+def test_upload_from_an_old_screen_is_refused_before_anything_is_stored(orders, storage):
+    device_id = setup_device(orders)
+    stale = orders.get(ORDER_NO).version - 1
+    with pytest.raises(ConcurrentModification):
+        AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, [FRONT], user="tester", expected_version=stale)
+    assert storage.files == {}
+
+
+def test_photos_of_an_approved_device_are_refused(orders, storage):
+    device_id, photo_ids = upload(orders, storage, [FRONT, SIDE])
+    reader = ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR))
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+    ApproveDevice(orders).execute(ORDER_NO, device_id, "tester")
+
+    with pytest.raises(DeviceAlreadyApproved):
+        AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, [FRONT], user="tester")
+
+
+# --- reading ----------------------------------------------------------------
+
+
+def test_reading_a_photo_adds_its_readings_and_records_the_reader(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+
+    assert ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR)).execute(ORDER_NO, device_id, front_id) is True
+
+    order = orders.get(ORDER_NO)
+    device = order.device(device_id)
+    assert device.photo(front_id).status is PhotoStatus.READ
+    assert device.fields["id_no"].value == VALUES["id_no"]
+    assert device.fields["id_no"].readings[0].photo_id == front_id
+    assert order.last_changed_by == READER
+
+
+def test_a_photo_is_read_only_once(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    ocr = CountingOcr(STRONG_OCR)
+    reader = ReadPhoto(orders, storage, ocr)
+
+    reader.execute(ORDER_NO, device_id, front_id)
+    assert reader.execute(ORDER_NO, device_id, front_id) is False
+    assert ocr.calls == 1
+    assert len(device_of(orders, device_id).fields["id_no"].readings) == 1
+
+
+def test_ocr_reads_the_stored_copy_not_the_upload(orders):
+    storage = InMemoryPhotoStorage(clean=lambda data: b"clean-" + data)
+    clean_ocr = {b"clean-" + image: detections for image, detections in STRONG_OCR.items()}
+    device_id, photo_ids = upload(orders, storage)
+
+    reader = ReadPhoto(orders, storage, FakeOcrReader(clean_ocr))
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+    assert {name: f.value for name, f in device_of(orders, device_id).fields.items()} == VALUES
+
+
+def test_device_cannot_be_approved_while_photos_are_being_read(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR)).execute(ORDER_NO, device_id, front_id)
+
+    with pytest.raises(PhotosStillBeingRead):
+        ApproveDevice(orders).execute(ORDER_NO, device_id, "tester")
+
+
+def test_a_person_saving_while_ocr_runs_keeps_their_change(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+
+    class PersonSavesDuringOcr(CountingOcr):
+        def read(self, image, device_type):
+            # Ali confirms a field while OCR is busy with this photo
+            ConfirmField(orders).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], "ali")
+            return super().read(image, device_type)
+
+    ocr = PersonSavesDuringOcr(STRONG_OCR)
+    ReadPhoto(orders, storage, ocr).execute(ORDER_NO, device_id, front_id)
+
+    device = device_of(orders, device_id)
+    assert device.fields["mlfb"].confirmed_by == "ali"  # not overwritten by the reader
+    assert device.fields["id_no"].value == VALUES["id_no"]  # the reader's readings are there too
+    assert ocr.calls == 1
+
+
+def test_the_reader_retries_when_someone_saves_just_before_it(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+
+    class SomeoneSavesFirst(InMemoryOrderRepository):
+        """Before the reader's first save, Ali's save lands; the reader's save then meets a newer version."""
+
+        def __init__(self, inner):
+            self.__dict__.update(inner.__dict__)
+            self.interrupted = False
+
+        def save(self, order):
+            if order.last_changed_by == READER and not self.interrupted:
+                self.interrupted = True
+                ConfirmField(self).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], "ali")
+            super().save(order)
+
+    racing = SomeoneSavesFirst(orders)
+    assert ReadPhoto(racing, storage, FakeOcrReader(STRONG_OCR)).execute(ORDER_NO, device_id, front_id) is True
+
+    device = racing.get(ORDER_NO).device(device_id)
+    assert device.fields["mlfb"].confirmed_by == "ali"
+    assert device.photo(front_id).status is PhotoStatus.READ
+
+
+# --- second opinion ---------------------------------------------------------
+
+
+def test_the_llm_is_asked_only_after_the_last_photo_and_on_the_region_ocr_used(orders, storage):
+    ocr = {FRONT: [detected("id_no", 0.70, box=ID_BOX), detected("in_rating"), detected("yellow_label")], SIDE: STRONG_OCR[SIDE]}
+    device_id, (front_id, side_id) = upload(orders, storage)
+    front_name = device_of(orders, device_id).photo(front_id).stored_name
+    id_crop = f"{front_name}@{ID_BOX}".encode()
+    vision = FakeVisionReader({(id_crop, "id_no"): VALUES["id_no"]})
+    reader = ReadPhoto(orders, storage, FakeOcrReader(ocr), vision)
+
+    reader.execute(ORDER_NO, device_id, front_id)
+    assert vision.calls == []  # the side photo is still waiting; it might read the field itself
+
+    reader.execute(ORDER_NO, device_id, side_id)
+    assert vision.calls == [(id_crop, "id_no")]
+    assert device_of(orders, device_id).fields["id_no"].status is FieldStatus.READY
+
+
+def test_field_missed_by_ocr_is_asked_on_each_photo_until_the_llm_reads_it(orders, storage):
+    ocr = {FRONT: [detected("id_no"), detected("yellow_label")], SIDE: STRONG_OCR[SIDE]}
+    vision = FakeVisionReader({(SIDE, "in_rating"): VALUES["in_rating"]})
+    device_id, photo_ids = upload(orders, storage)
+    reader = ReadPhoto(orders, storage, FakeOcrReader(ocr), vision)
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+    assert vision.calls == [(FRONT, "in_rating"), (SIDE, "in_rating")]
+    in_rating = device_of(orders, device_id).fields["in_rating"]
+    assert in_rating.status is FieldStatus.NEEDS_REVIEW  # an LLM reading alone is never enough
+    assert in_rating.has_reading_from(Source.LLM)
+
+
+# --- failing and trying again ----------------------------------------------
+
+
+def test_a_failed_photo_shows_why_and_can_be_tried_again(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, front_id, "NotImplementedError:\n  crashed " + "x" * 500)
+
+    photo = device_of(orders, device_id).photo(front_id)
+    assert photo.status is PhotoStatus.FAILED
+    assert photo.error.startswith("NotImplementedError: crashed")
+    assert len(photo.error) == 200
+    assert orders.get(ORDER_NO).last_changed_by == READER
+
+    RetryPhotoReading(orders).execute(ORDER_NO, device_id, front_id, user="ali")
+    photo = device_of(orders, device_id).photo(front_id)
+    assert (photo.status, photo.error) == (PhotoStatus.PENDING, None)
+    assert orders.get(ORDER_NO).last_changed_by == "ali"
+
+
+def test_only_a_failed_photo_can_be_tried_again(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    with pytest.raises(PhotoNotFailed):
+        RetryPhotoReading(orders).execute(ORDER_NO, device_id, front_id, user="ali")
+
+
+def test_a_failed_photo_is_not_read_until_it_is_tried_again(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, front_id, "crashed")
+    ocr = CountingOcr(STRONG_OCR)
+
+    assert ReadPhoto(orders, storage, ocr).execute(ORDER_NO, device_id, front_id) is False
+    assert ocr.calls == 0
+
+
+def test_the_domain_refuses_to_finish_a_photo_that_is_not_waiting(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    device = device_of(orders, device_id)
+    device.finish_reading(front_id)
+    with pytest.raises(PhotoNotPending):
+        device.finish_reading(front_id)
