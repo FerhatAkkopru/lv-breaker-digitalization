@@ -2,12 +2,16 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Request, Security
+from fastapi.security import APIKeyHeader
 
 from app.adapters.inbound.api.errors import ApiError
 
+# Declared as a security scheme so the /docs page shows an "Authorize" button (type: Demo ali)
+authorization_header = APIKeyHeader(name="Authorization", auto_error=False, description="Demo <name>, e.g. Demo ali")
 
-def get_current_user(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
+
+def get_current_user(request: Request, authorization: Annotated[str | None, Security(authorization_header)]) -> str:
     """The user's name; NotAuthenticated (401) if the Authorization header is missing or not accepted."""
     return request.app.state.authenticator.authenticate(authorization)
 
