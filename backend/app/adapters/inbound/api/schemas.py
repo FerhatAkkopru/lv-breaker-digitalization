@@ -118,7 +118,8 @@ class OrderResponse(BaseModel):
 
 
 class CreatedDeviceResponse(BaseModel):
-    id: UUID
+    id: UUID  # the new device, to upload its photos next
+    order: OrderResponse
 
 
 class ErrorResponse(BaseModel):

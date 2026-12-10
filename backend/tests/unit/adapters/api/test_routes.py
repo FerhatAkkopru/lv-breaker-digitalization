@@ -1,0 +1,245 @@
+"""The whole flow over HTTP: create an order, add a device, upload photos, review, approve.
+
+Real photo storage in a temporary folder, in-memory orders, and an OCR stand-in that "reads"
+fixed values, so no model and no database are needed. All values are made up.
+"""
+
+from io import BytesIO
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.adapters.inbound.api.app import create_app
+from app.adapters.inbound.api.services import Services
+from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
+from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
+from app.core.domain.device_types import DeviceType
+from app.core.ports.ocr_reader import DetectedField
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
+from app.core.use_cases.read_device_photos import ReadDevicePhotos
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.view_orders import GetOrder, ListOrders
+from tests.unit.core.fakes import InMemoryOrderRepository
+
+ORDER = "1234567890"
+ALI = {"Authorization": "Demo ali"}
+AYSE = {"Authorization": "Demo ayse"}
+
+
+class OcrStandIn:
+    """Reads the same values from every photo; the ID with low confidence so it needs review."""
+
+    def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
+        return [
+            DetectedField("mlfb", "3WA1234-5AB67-8CD9", 0.99, False, b"crop", (0, 0, 100, 20)),
+            DetectedField("mlfb_options", "A12 B34", 0.99, False, b"crop", (0, 20, 100, 40)),
+            DetectedField("id_no", "OE/123456789012", 0.70, False, b"crop", (10, 50, 190, 80)),
+            DetectedField("in_rating", "1000A", 0.99, False, b"crop", (0, 80, 60, 100)),
+            DetectedField("yellow_label", "-QA1 / -ABC01", 0.99, False, b"crop", (100, 80, 200, 120)),
+        ]
+
+
+def jpeg(size=(200, 150)) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", size, "white").save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def client(tmp_path) -> TestClient:
+    orders = InMemoryOrderRepository()
+    photos = LocalPhotoStorage(tmp_path)
+    services = Services(
+        authenticator=DemoAuthenticator(["ali", "ayse"]),
+        photos=photos,
+        list_orders=ListOrders(orders),
+        get_order=GetOrder(orders),
+        create_order=CreateOrder(orders),
+        add_panel=AddPanel(orders),
+        mark_panel_empty=MarkPanelEmpty(orders),
+        add_device=AddDevice(orders),
+        read_device_photos=ReadDevicePhotos(orders, photos, OcrStandIn()),
+        confirm_field=ConfirmField(orders),
+        approve_device=ApproveDevice(orders),
+        reopen_device=ReopenDevice(orders),
+    )
+    return TestClient(create_app(services))
+
+
+def as_ali(etag: str) -> dict:
+    return {**ALI, "If-Match": etag}
+
+
+def order_with_device(client) -> tuple[str, str]:
+    """Creates order, panel 1 and a breaker; returns (device id, current ETag)."""
+    created = client.post("/api/orders", json={"order_no": ORDER, "customer": "Test customer"}, headers=ALI)
+    panel = client.post(f"/api/orders/{ORDER}/panels", json={"number": 1}, headers=as_ali(created.headers["ETag"]))
+    device = client.post(
+        f"/api/orders/{ORDER}/panels/1/devices",
+        json={"device_type": "circuit_breaker"},
+        headers=as_ali(panel.headers["ETag"]),
+    )
+    return device.json()["id"], device.headers["ETag"]
+
+
+def upload(client, device_id, etag, *photos) -> object:
+    files = [("files", (f"photo{i}.jpg", data, "image/jpeg")) for i, data in enumerate(photos)]
+    return client.post(f"/api/orders/{ORDER}/devices/{device_id}/photos", files=files, headers=as_ali(etag))
+
+
+def device_of(order_json: dict) -> dict:
+    return order_json["panels"][0]["devices"][0]
+
+
+# --- basics -----------------------------------------------------------------------
+
+
+def test_health_needs_no_sign_in(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_everything_else_needs_sign_in(client):
+    response = client.get("/api/orders")
+    assert response.status_code == 401
+    assert response.json()["error"] == "not_authenticated"
+
+
+def test_created_order_comes_back_with_its_version_as_etag(client):
+    response = client.post("/api/orders", json={"order_no": ORDER}, headers=ALI)
+
+    assert response.status_code == 201
+    assert response.headers["ETag"] == '"1"'
+    assert response.headers["Location"] == f"/api/orders/{ORDER}"
+    assert response.json()["last_changed_by"] == "ali"
+
+
+def test_unknown_order_is_404(client):
+    assert client.get(f"/api/orders/{ORDER}", headers=ALI).status_code == 404
+
+
+def test_invalid_order_number_is_refused(client):
+    response = client.post("/api/orders", json={"order_no": "12AB"}, headers=ALI)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_value"
+
+
+def test_extra_fields_in_a_request_are_refused(client):
+    response = client.post("/api/orders", json={"order_no": ORDER, "version": 99}, headers=ALI)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_request"
+
+
+def test_order_list(client):
+    order_with_device(client)
+    [summary] = client.get("/api/orders", headers=ALI).json()
+    assert (summary["order_no"], summary["panel_count"], summary["device_count"]) == (ORDER, 1, 1)
+
+
+# --- the version rule -------------------------------------------------------------
+
+
+def test_change_without_if_match_is_refused(client):
+    client.post("/api/orders", json={"order_no": ORDER}, headers=ALI)
+    response = client.post(f"/api/orders/{ORDER}/panels", json={"number": 1}, headers=ALI)
+    assert response.status_code == 428
+
+
+def test_change_from_an_old_screen_is_refused_and_says_who_changed_it(client):
+    device_id, etag = order_with_device(client)
+    # Ayse and Ali both look at the same version; Ali confirms first
+    client.put(
+        f"/api/orders/{ORDER}/devices/{device_id}/fields/in_rating",
+        json={"value": "1250A"},
+        headers=as_ali(etag),
+    )
+    response = client.put(
+        f"/api/orders/{ORDER}/devices/{device_id}/fields/in_rating",
+        json={"value": "1000A"},
+        headers={**AYSE, "If-Match": etag},
+    )
+
+    assert response.status_code == 412
+    assert response.json()["details"]["changed_by"] == "ali"
+    fields = {f["name"]: f for f in device_of(client.get(f"/api/orders/{ORDER}", headers=AYSE).json())["fields"]}
+    assert fields["in_rating"]["value"] == "1250A"
+
+
+# --- photos and review ------------------------------------------------------------
+
+
+def test_uploaded_photos_are_read_and_each_reading_points_to_its_region(client):
+    device_id, etag = order_with_device(client)
+    response = upload(client, device_id, etag, jpeg(), jpeg())
+
+    assert response.status_code == 200
+    device = device_of(response.json())
+    assert len(device["photos"]) == 2
+    assert device["fields_needing_review"] == ["id_no"]  # 0.70 confidence and no LLM
+    id_reading = next(f for f in device["fields"] if f["name"] == "id_no")["readings"][0]
+    assert id_reading["box"] == [10, 50, 190, 80]
+
+    region = client.get(id_reading["crop_url"], headers=ALI)
+    assert region.status_code == 200
+    assert Image.open(BytesIO(region.content)).size == (180, 30)
+
+    photo = client.get(device["photos"][0]["url"], headers=ALI)
+    assert photo.headers["content-type"] == "image/jpeg"
+
+
+def test_file_that_is_not_an_image_is_refused(client):
+    device_id, etag = order_with_device(client)
+    response = upload(client, device_id, etag, b"<html>not a photo</html>")
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_photo"
+
+
+def test_too_many_photos_at_once_are_refused(client):
+    device_id, etag = order_with_device(client)
+    assert upload(client, device_id, etag, *[jpeg()] * 6).status_code == 422
+
+
+def test_region_outside_the_photo_is_refused(client):
+    device_id, etag = order_with_device(client)
+    name = device_of(upload(client, device_id, etag, jpeg()).json())["photos"][0]["url"].rsplit("/", 1)[1]
+    response = client.get(f"/api/photos/{name}/crop?x1=0&y1=0&x2=999&y2=10", headers=ALI)
+    assert response.status_code == 422
+
+
+def test_photo_names_the_storage_did_not_make_are_404(client):
+    assert client.get("/api/photos/..%2F..%2Fetc%2Fpasswd", headers=ALI).status_code == 404
+
+
+def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
+    device_id, etag = order_with_device(client)
+    etag = upload(client, device_id, etag, jpeg()).headers["ETag"]
+
+    refused = client.post(f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(etag))
+    assert refused.status_code == 409
+    assert refused.json()["details"] == {"fields": ["id_no"]}
+
+    confirmed = client.put(
+        f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no",
+        json={"value": "OE/123456789012"},
+        headers=as_ali(etag),
+    )
+    approved = client.post(
+        f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(confirmed.headers["ETag"])
+    )
+
+    assert approved.status_code == 200
+    assert device_of(approved.json())["status"] == "approved"
+    assert approved.json()["is_ready_for_report"]
+
+
+def test_value_with_the_wrong_format_needs_explicit_acceptance(client):
+    device_id, etag = order_with_device(client)
+    url = f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no"
+
+    refused = client.put(url, json={"value": "OE/1"}, headers=as_ali(etag))
+    assert refused.status_code == 422
+    assert refused.json()["error"] == "invalid_format"
+
+    accepted = client.put(url, json={"value": "OE/1", "accept_invalid_format": True}, headers=as_ali(etag))
+    field = next(f for f in device_of(accepted.json())["fields"] if f["name"] == "id_no")
+    assert (field["status"], field["format_override"], field["valid_format"]) == ("confirmed", True, False)

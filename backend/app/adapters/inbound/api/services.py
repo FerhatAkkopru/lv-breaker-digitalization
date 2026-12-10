@@ -1,0 +1,30 @@
+"""Everything the API needs, built once by the composition root (app/main.py) and handed to the app.
+
+The API only knows use cases and ports; which adapters stand behind them is decided in main.py.
+Tests build the same object with in-memory fakes.
+"""
+
+from dataclasses import dataclass
+
+from app.core.ports.authenticator import Authenticator
+from app.core.ports.photo_storage import PhotoStorage
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
+from app.core.use_cases.read_device_photos import ReadDevicePhotos
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.view_orders import GetOrder, ListOrders
+
+
+@dataclass(frozen=True)
+class Services:
+    authenticator: Authenticator
+    photos: PhotoStorage
+    list_orders: ListOrders
+    get_order: GetOrder
+    create_order: CreateOrder
+    add_panel: AddPanel
+    mark_panel_empty: MarkPanelEmpty
+    add_device: AddDevice
+    read_device_photos: ReadDevicePhotos
+    confirm_field: ConfirmField
+    approve_device: ApproveDevice
+    reopen_device: ReopenDevice

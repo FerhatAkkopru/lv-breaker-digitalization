@@ -1,0 +1,198 @@
+"""The HTTP endpoints. Each one checks who is asking, calls one use case and answers.
+
+Every answer about an order carries an ETag with its version. Every change must send that ETag
+back as If-Match; a change decided on an older screen is refused with 412 (see dependencies.py).
+After a change the whole order is returned, so the screen shows the new state and gets the new ETag.
+
+Handlers are plain functions (not async): reading photos with OCR is CPU work, and FastAPI runs
+plain functions in a thread pool so one slow upload does not block other requests.
+"""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+
+from app.adapters.inbound.api import schemas
+from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, etag
+from app.adapters.inbound.api.images import crop_jpeg
+from app.adapters.inbound.api.services import Services
+from app.core.domain.entities import Order
+from app.core.domain.errors import InvalidPhoto
+
+MAX_PHOTOS_PER_UPLOAD = 5
+MAX_PHOTO_BYTES = 20 * 1024 * 1024
+PHOTO_CACHE = "private, max-age=86400, immutable"  # a stored photo never changes; its name is new each time
+
+
+def get_services(request: Request) -> Services:
+    return request.app.state.services
+
+
+ServicesDep = Annotated[Services, Depends(get_services)]
+
+router = APIRouter(prefix="/api")
+
+
+def _order(response: Response, order: Order) -> schemas.OrderResponse:
+    response.headers["ETag"] = etag(order.version)
+    return schemas.order_response(order)
+
+
+def _current(services: Services, response: Response, order_no: str) -> schemas.OrderResponse:
+    return _order(response, services.get_order.execute(order_no))
+
+
+# --- health ---------------------------------------------------------------------
+
+
+@router.get("/health", tags=["system"])
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+# --- orders ---------------------------------------------------------------------
+
+
+@router.get("/orders", tags=["orders"])
+def list_orders(services: ServicesDep, user: CurrentUser) -> list[schemas.OrderSummaryResponse]:
+    return [schemas.summary_response(summary) for summary in services.list_orders.execute()]
+
+
+@router.post("/orders", status_code=status.HTTP_201_CREATED, tags=["orders"])
+def create_order(
+    body: schemas.CreateOrderRequest, services: ServicesDep, user: CurrentUser, response: Response
+) -> schemas.OrderResponse:
+    order = services.create_order.execute(body.order_no, body.customer, body.cubicle_type, user=user)
+    response.headers["Location"] = f"/api/orders/{order.order_no}"
+    return _order(response, order)
+
+
+@router.get("/orders/{order_no}", tags=["orders"])
+def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response: Response) -> schemas.OrderResponse:
+    return _current(services, response, order_no)
+
+
+# --- panels and devices -----------------------------------------------------------
+
+
+@router.post("/orders/{order_no}/panels", status_code=status.HTTP_201_CREATED, tags=["panels"])
+def add_panel(
+    order_no: str,
+    body: schemas.AddPanelRequest,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    services.add_panel.execute(order_no, body.number, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/panels/{number}/no-devices", tags=["panels"])
+def mark_panel_empty(
+    order_no: str, number: int, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    services.mark_panel_empty.execute(order_no, number, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/panels/{number}/devices", status_code=status.HTTP_201_CREATED, tags=["devices"])
+def add_device(
+    order_no: str,
+    number: int,
+    body: schemas.AddDeviceRequest,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.CreatedDeviceResponse:
+    device_id = services.add_device.execute(order_no, number, body.device_type, user=user, expected_version=version)
+    return schemas.CreatedDeviceResponse(id=device_id, order=_current(services, response, order_no))
+
+
+@router.post("/orders/{order_no}/devices/{device_id}/photos", tags=["devices"])
+def upload_photos(
+    order_no: str,
+    device_id: UUID,
+    files: Annotated[list[UploadFile], File(description="1 to 5 photos of the same device")],
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    if not 1 <= len(files) <= MAX_PHOTOS_PER_UPLOAD:
+        raise InvalidPhoto(f"send between 1 and {MAX_PHOTOS_PER_UPLOAD} photos at once")
+    images = []
+    for upload in files:
+        data = upload.file.read(MAX_PHOTO_BYTES + 1)  # never read more than the limit into memory
+        if len(data) > MAX_PHOTO_BYTES:
+            raise InvalidPhoto(f"larger than {MAX_PHOTO_BYTES // (1024 * 1024)} MB")
+        images.append(data)
+    services.read_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+# --- review -------------------------------------------------------------------------
+
+
+@router.put("/orders/{order_no}/devices/{device_id}/fields/{field_name}", tags=["review"])
+def confirm_field(
+    order_no: str,
+    device_id: UUID,
+    field_name: str,
+    body: schemas.ConfirmFieldRequest,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    services.confirm_field.execute(
+        order_no,
+        device_id,
+        field_name,
+        body.value,
+        user,
+        accept_invalid_format=body.accept_invalid_format,
+        expected_version=version,
+    )
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/devices/{device_id}/approve", tags=["review"])
+def approve_device(
+    order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    services.approve_device.execute(order_no, device_id, user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/devices/{device_id}/reopen", tags=["review"])
+def reopen_device(
+    order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    services.reopen_device.execute(order_no, device_id, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+# --- photos -------------------------------------------------------------------------
+
+
+@router.get("/photos/{stored_name}", tags=["photos"], response_class=Response)
+def get_photo(stored_name: str, services: ServicesDep, user: CurrentUser) -> Response:
+    data = services.photos.load(stored_name)  # PhotoNotFound (404) for unknown or malformed names
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": PHOTO_CACHE})
+
+
+@router.get("/photos/{stored_name}/crop", tags=["photos"], response_class=Response)
+def get_photo_region(
+    stored_name: str,
+    services: ServicesDep,
+    user: CurrentUser,
+    x1: Annotated[int, Query(ge=0)],
+    y1: Annotated[int, Query(ge=0)],
+    x2: Annotated[int, Query(gt=0)],
+    y2: Annotated[int, Query(gt=0)],
+) -> Response:
+    data = crop_jpeg(services.photos.load(stored_name), (x1, y1, x2, y2))
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": PHOTO_CACHE})
