@@ -64,24 +64,33 @@ class PaddleOcrReader:
                 self._recognizer = PaddleTextRecognizer()
             lines = self._recognizer(pixels)
 
-        return [
-            DetectedField(
-                name=name,
-                value=extraction.value,
-                confidence=extraction.score,
-                corrected=extraction.corrected,
-                crop=self._crop(pixels, extraction.box),
+        detected = []
+        for name, extraction in extract_all(lines).items():
+            if extraction is None:
+                continue
+            region = self._padded(pixels, extraction.box)
+            detected.append(
+                DetectedField(
+                    name=name,
+                    value=extraction.value,
+                    confidence=extraction.score,
+                    corrected=extraction.corrected,
+                    crop=self._crop(pixels, region) if region else None,
+                    box=region,  # the same region the crop shows
+                )
             )
-            for name, extraction in extract_all(lines).items()
-            if extraction is not None
-        ]
+        return detected
 
-    def _crop(self, pixels: np.ndarray, box: Box) -> bytes | None:
+    def _padded(self, pixels: np.ndarray, box: Box) -> Box | None:
+        """The box plus padding, clipped to the photo; None if nothing is left."""
         height, width = pixels.shape[:2]
         pad = self._crop_padding
         x1, y1 = max(box[0] - pad, 0), max(box[1] - pad, 0)
         x2, y2 = min(box[2] + pad, width), min(box[3] + pad, height)
-        if x2 <= x1 or y2 <= y1:
-            return None
+        return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
+
+    @staticmethod
+    def _crop(pixels: np.ndarray, region: Box) -> bytes | None:
+        x1, y1, x2, y2 = region
         ok, encoded = cv2.imencode(".jpg", pixels[y1:y2, x1:x2])
         return encoded.tobytes() if ok else None

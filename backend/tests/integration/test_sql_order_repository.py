@@ -25,7 +25,7 @@ def full_order() -> Order:
     first = Device(DeviceType.CIRCUIT_BREAKER)
     photo = Photo(uuid4(), f"{uuid4()}.jpg")
     first.add_photo(photo)
-    first.add_reading("id_no", Reading("OE/123456789012", Source.OCR, photo.id, 0.97, False))
+    first.add_reading("id_no", Reading("OE/123456789012", Source.OCR, photo.id, 0.97, False, (10, 20, 300, 60)))
     first.add_reading("in_rating", Reading("1000A", Source.OCR, photo.id, 0.80, True))
     first.add_reading("in_rating", Reading("1000A", Source.LLM, photo.id))
     first.confirm_field("yellow_label", "-QA1/-AB1", "tester", accept_invalid_format=True)

@@ -151,6 +151,7 @@ def _field_to_row(device: Device, field: Field) -> dict[str, Any]:
                 "photo_id": str(r.photo_id) if r.photo_id else None,
                 "confidence": r.confidence,
                 "corrected": r.corrected,
+                "box": list(r.box) if r.box else None,
             }
             for r in field.readings
         ],
@@ -167,6 +168,7 @@ def _field_from_row(empty: Field, row: Any) -> Field:
                 photo_id=UUID(r["photo_id"]) if r["photo_id"] else None,
                 confidence=r["confidence"],
                 corrected=r["corrected"],
+                box=tuple(r["box"]) if r.get("box") else None,  # rows saved before boxes existed have none
             )
             for r in row.readings
         ],

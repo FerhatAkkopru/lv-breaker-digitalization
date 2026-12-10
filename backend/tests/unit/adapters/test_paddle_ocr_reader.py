@@ -54,6 +54,7 @@ def test_each_field_comes_with_a_crop_of_its_region_plus_padding():
 
     crop = cv2.imdecode(np.frombuffer(found["id_no"].crop, np.uint8), cv2.IMREAD_COLOR)
     assert crop.shape[:2] == (30 + 16, 280 + 16)  # box 280x30, 8 px padding on every side
+    assert found["id_no"].box == (12, 22, 308, 68)  # the region the crop shows, so the screen can draw it
 
 
 def test_crop_is_clipped_at_the_edge_of_the_photo():
@@ -62,6 +63,7 @@ def test_crop_is_clipped_at_the_edge_of_the_photo():
 
     crop = cv2.imdecode(np.frombuffer(found[0].crop, np.uint8), cv2.IMREAD_COLOR)
     assert crop.shape[:2] == (20 + 8, 120 + 8)  # no padding beyond the top-left corner
+    assert found[0].box == (0, 0, 128, 28)
 
 
 def test_photo_without_known_fields_returns_nothing():
