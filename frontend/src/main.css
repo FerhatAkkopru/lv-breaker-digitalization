@@ -4,3 +4,14 @@ body,
   height: 100%;
   margin: 0;
 }
+
+/* The selected menu entry gets a dark turquoise tint instead of the page background,
+   so it does not melt into the content area. A theme token, so it follows the theme. */
+ix-menu-item {
+  --ix-menu-item--background--primary--selected: var(--si-sys-color-background-accent-secondary-active);
+}
+
+/* The page background one step lighter than the theme's near-black, still darker than the menu. */
+body {
+  background-color: var(--si-sys-color-background-4);
+}
