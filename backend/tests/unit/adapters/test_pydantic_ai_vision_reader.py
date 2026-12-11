@@ -4,10 +4,12 @@ import logging
 
 import pytest
 from pydantic_ai import BinaryContent
+from pydantic_ai.exceptions import ModelRateLimitError
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.adapters.outbound.llm.pydantic_ai_vision_reader import PydanticAiVisionReader, answer_settings
+from app.core.ports.vision_reader import VisionUnavailable
 from app.core.domain.device_types import CIRCUIT_BREAKER
 
 ID_NO = CIRCUIT_BREAKER.field("id_no")
@@ -82,22 +84,46 @@ def test_a_malformed_answer_gets_one_more_chance():
     assert len(seen) == 2
 
 
-def test_two_malformed_answers_mean_no_second_opinion():
+def test_two_malformed_answers_mean_no_usable_answer():
     model, _ = answering("no idea", "still no idea")
-    assert PydanticAiVisionReader(model).read_field(CROP, ID_NO) is None
+    with pytest.raises(VisionUnavailable, match="no usable answer"):
+        PydanticAiVisionReader(model).read_field(CROP, ID_NO)
 
 
 def test_an_overlong_value_is_not_accepted():
     model, _ = answering('{"value": "%s"}' % ("9" * 500), '{"value": "%s"}' % ("9" * 500))
-    assert PydanticAiVisionReader(model).read_field(CROP, ID_NO) is None
+    with pytest.raises(VisionUnavailable, match="no usable answer"):
+        PydanticAiVisionReader(model).read_field(CROP, ID_NO)
 
 
-def test_a_failing_model_is_logged_without_the_image_and_answered_with_none(caplog):
+def failing_with(error: Exception) -> FunctionModel:
     def broken(messages, info):
-        raise ConnectionError("provider unreachable, key sk-or-should-not-appear")
+        raise error
 
-    with caplog.at_level(logging.WARNING):
-        assert PydanticAiVisionReader(FunctionModel(broken)).read_field(CROP, ID_NO) is None
+    return FunctionModel(broken)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (ModelRateLimitError("x", 429), "busy"),
+        (ConnectionError("refused"), "cannot be reached"),
+        (TimeoutError(), "did not answer in time"),
+        (ValueError("anything else"), "failed"),
+    ],
+)
+def test_a_failure_becomes_a_reason_for_the_screen(error, reason):
+    with pytest.raises(VisionUnavailable, match=reason) as raised:
+        PydanticAiVisionReader(failing_with(error)).read_field(CROP, ID_NO)
+    assert raised.value.reason.startswith("the LLM")
+
+
+def test_a_failing_model_is_logged_without_the_image_or_the_key(caplog):
+    error = ConnectionError("provider unreachable, key sk-or-should-not-appear")
+    with caplog.at_level(logging.WARNING), pytest.raises(VisionUnavailable) as raised:
+        PydanticAiVisionReader(failing_with(error)).read_field(CROP, ID_NO)
+
+    assert "sk-or-should-not-appear" not in raised.value.reason
 
     logged = caplog.text
     assert "no second opinion on id_no" in logged

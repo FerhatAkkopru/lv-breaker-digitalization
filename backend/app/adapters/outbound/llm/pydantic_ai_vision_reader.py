@@ -12,18 +12,33 @@ What the LLM sees and may do is kept small on purpose (OWASP Top 10 for LLM appl
 The value it returns is untrusted: the core checks it against the field's format like any OCR reading,
 and an LLM reading alone never makes a field reliable.
 
-A failure (no answer in time, a refused key, a rate limit, a malformed answer) is logged without the
-image or the key and answered with None: the second opinion is then missing, the OCR readings stay.
+An answer of null means "not readable" and becomes None. A failure (busy, unreachable, too slow, a refused
+key, no usable answer) is logged by its kind only, without the image, the key or the provider's message,
+and raised as VisionUnavailable with a short reason for the screen; the OCR readings stay saved and the
+person can ask again later.
 """
 
 import logging
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, BinaryContent, PromptedOutput
+from pydantic_ai.exceptions import (
+    ModelAuthenticationError,
+    ModelConnectionError,
+    ModelNotFoundError,
+    ModelOverloadedError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    ModelRequestTimeout,
+    ModelTimeoutError,
+    RunTimedOut,
+    UnexpectedModelBehavior,
+)
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
 from app.core.domain.device_types import FieldSpec
+from app.core.ports.vision_reader import VisionUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -80,9 +95,27 @@ class PydanticAiVisionReader:
             result = self._agent.run_sync([prompt, BinaryContent(data=image, media_type=_media_type(image))])
         except Exception as error:  # noqa: BLE001 - any failure only means: no second opinion this time
             log.warning("no second opinion on %s: %s", field.name, type(error).__name__)
-            return None
+            raise VisionUnavailable(_reason(error)) from None
         value = (result.output.value or "").strip()
         return value or None
+
+
+def _reason(error: Exception) -> str:
+    """Why the LLM could not be asked, in words for the screen; never the provider's own message."""
+    kind = type(error).__name__
+    if isinstance(error, (ModelRateLimitError, ModelQuotaExceededError, ModelOverloadedError)):
+        return "the LLM is busy, try again later"
+    if isinstance(error, (ModelTimeoutError, ModelRequestTimeout, RunTimedOut, TimeoutError)) or "Timeout" in kind:
+        return "the LLM did not answer in time"
+    if isinstance(error, (ModelConnectionError, ConnectionError)) or "Connection" in kind:
+        return "the LLM cannot be reached"
+    if isinstance(error, ModelAuthenticationError):
+        return "the LLM refused the API key"
+    if isinstance(error, ModelNotFoundError):
+        return "the LLM model is not available"
+    if isinstance(error, UnexpectedModelBehavior):
+        return "the LLM gave no usable answer"
+    return "the LLM failed"
 
 
 def _media_type(image: bytes) -> str:

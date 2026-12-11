@@ -59,6 +59,9 @@ class Device:
     fields: dict[str, Field] = field(default_factory=dict)
     status: DeviceStatus = DeviceStatus.DRAFT
     approved_by: str | None = None
+    # Why the last second opinion could not be had ("the LLM cannot be reached"), shown to the person;
+    # None when it was had or never needed.
+    second_opinion_error: str | None = None
 
     def __post_init__(self) -> None:
         if not self.fields:
