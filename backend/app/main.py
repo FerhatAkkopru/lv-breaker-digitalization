@@ -34,6 +34,7 @@ from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetOrder, ListOrders
 from app.settings import Settings
 
@@ -41,9 +42,14 @@ log = logging.getLogger(__name__)
 
 
 def build_services(settings: Settings) -> Services:
-    """Wire the real adapters into the API's use cases. The API never runs OCR: the reading worker does."""
+    """Wire the real adapters into the API's use cases.
+
+    The API never runs OCR: the reading worker does. It talks to the LLM only when a person asks again
+    for a second opinion that could not be had.
+    """
     orders = SqlOrderRepository(create_database_engine(settings.database_url))
     photos = LocalPhotoStorage(settings.photo_dir, max_bytes=settings.photo_max_bytes, max_side=settings.photo_max_side)
+    vision = build_vision(settings)
 
     return Services(
         authenticator=DemoAuthenticator(list(settings.demo_users)),
@@ -59,6 +65,9 @@ def build_services(settings: Settings) -> Services:
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
+        ask_second_opinion=(
+            AskSecondOpinion(orders, photos, vision, settings.ocr_confidence_threshold) if vision else None
+        ),
         photos_per_upload=settings.photos_per_upload,
         photo_max_bytes=settings.photo_max_bytes,
     )

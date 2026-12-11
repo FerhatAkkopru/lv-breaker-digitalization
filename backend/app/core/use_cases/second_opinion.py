@@ -35,13 +35,15 @@ class AskSecondOpinion:
         self._vision = vision
         self._threshold = threshold
 
-    def execute(self, order_no: str, device_id: UUID, *, by_person: bool = False) -> str | None:
+    def execute(
+        self, order_no: str, device_id: UUID, *, by_person: bool = False, expected_version: int | None = None
+    ) -> str | None:
         """Ask about every field that needs review and has no LLM reading yet.
 
         Returns why the LLM could not be asked, or None. From the worker, a device that is approved or
         still has photos waiting is skipped; a person asking about one gets the usual domain error.
         """
-        device = get_order(self._orders, order_no).device(device_id)
+        device = get_order(self._orders, order_no, expected_version).device(device_id)
         if device.status is not DeviceStatus.DRAFT:
             if by_person:
                 raise DeviceAlreadyApproved()
