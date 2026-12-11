@@ -88,6 +88,16 @@ development Vite passes `/api` on to the backend, so the backend needs no CORS. 
 from the backend's OpenAPI schema, so a renamed field breaks the build, not the screen. Server data lives in
 TanStack Query's cache; every change sends the ETag of the version on screen.
 
+**Review screen:** the device page lists the fields on the left and opens the chosen one on the right (the
+choice is kept in the address, `?field=id_no`). Readings with the same source and value become one card that
+says how many photos agree, so a disagreement shows at a glance; each card shows the regions of the photos the
+value was read from, cut out by the backend. A person takes a reading as it is, corrects it, types a value,
+or confirms an optional field as not on the label. The format rule stays in the backend: when it refuses a
+value, the screen asks whether to keep it anyway instead of showing an error. After each decision the next
+field that needs review opens, and once none is left the device can be approved from the same place. Why a
+field needs review, and why a device cannot be approved yet, is said on screen; the backend checks the same
+rules again.
+
 **Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
 and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs
 the same model; at start-up the worker reads a test image, so a broken OCR stops it there instead of on the
