@@ -20,6 +20,8 @@ interface Props {
   /** The answer to the last decision on this field, if it failed. */
   error: unknown
   onDecide: (decision: Decision) => void
+  /** The person does not keep the refused value: forget the refusal and let them choose again. */
+  onDismiss: () => void
 }
 
 /** Why a field waits for a person, in words; the rule itself lives in the backend. */
@@ -36,7 +38,7 @@ function reviewReason(field: Field): string | null {
  * (optional) field is not on the label. The format check is the backend's: when it refuses a value,
  * the screen asks whether to keep it anyway instead of showing an error.
  */
-export default function FieldReview({ field, photos, editable, busy, error, onDecide }: Props) {
+export default function FieldReview({ field, photos, editable, busy, error, onDecide, onDismiss }: Props) {
   const groups = groupReadings(field)
   const numbers = new Map(photos.map((photo, index) => [photo.id, index + 1]))
   const photoNumber = (photoId: string | null | undefined) => (photoId ? numbers.get(photoId) : undefined)
@@ -96,9 +98,14 @@ export default function FieldReview({ field, photos, editable, busy, error, onDe
               “{lastTried}” does not have the format expected for {field.label}. Keep it anyway, e.g. if the label
               really says so?
             </span>
-            <IxButton variant="subtle-primary" disabled={busy} onClick={() => decide(lastTried, true)}>
-              Keep it anyway
-            </IxButton>
+            <div className="conflict__actions">
+              <IxButton variant="subtle-primary" disabled={busy} onClick={() => decide(lastTried, true)}>
+                Keep it anyway
+              </IxButton>
+              <IxButton variant="subtle-secondary" disabled={busy} onClick={onDismiss}>
+                Cancel
+              </IxButton>
+            </div>
           </div>
         </IxMessageBar>
       )}
@@ -127,7 +134,7 @@ export default function FieldReview({ field, photos, editable, busy, error, onDe
         <IxEmptyState header="Nothing was read" description="No photo showed this field." />
       )}
 
-      {editable ? (
+      {editable && (
         <form className="field-review__entry" onSubmit={submit}>
           <IxInput
             ref={input}
@@ -150,8 +157,6 @@ export default function FieldReview({ field, photos, editable, busy, error, onDe
             )}
           </div>
         </form>
-      ) : (
-        <p className="muted">The device is approved. Reopen it to change a value.</p>
       )}
     </section>
   )

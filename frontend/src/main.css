@@ -179,8 +179,14 @@ body {
   gap: 1rem;
 }
 
-.conflict ix-button {
-  flex-shrink: 0; /* the sentence wraps, the button keeps its whole label */
+.conflict ix-button,
+.conflict__actions {
+  flex-shrink: 0; /* the sentence wraps, the buttons keep their whole labels */
+}
+
+.conflict__actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .device-list__link {
@@ -403,4 +409,26 @@ body {
 .field-review__entry-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+.device-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto; /* to the right end of the summary line */
+}
+
+.review-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.review-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-left: 3px solid var(--si-sys-color-border-accent);
 }

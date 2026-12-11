@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { IxContentHeader, IxEmptyState, IxPill, IxSpinner } from '@siemens/ix-react'
+import { IxButton, IxContentHeader, IxEmptyState, IxMessageBar, IxPill, IxSpinner } from '@siemens/ix-react'
 import { ApiError, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import { localTime } from '../common/format'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
+import DeviceActions from './DeviceActions'
 import FieldReview, { type Decision } from './FieldReview'
 import FieldTable from './FieldTable'
 import PhotoTile from './PhotoTile'
@@ -30,11 +31,18 @@ export default function DevicePage() {
   const confirm = useOrderChange(orderNo, (api, etag, input: Decision & { field: string }) =>
     api.confirmField(orderNo, etag, deviceId, input.field, input.value, input.acceptInvalidFormat),
   )
-  const changes = [upload, retry, confirm]
+  const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
+  const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
+  const changes = [upload, retry, confirm, approve, reopen]
   // A value refused for its format is answered inside the field's panel (keep it anyway?), not as an error bar.
+  // A value refused for its format is answered inside the field's panel, and an approval refused because of
+  // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
     .map((change) => change.error)
-    .find((error) => error && !(error instanceof ApiError && error.code === 'invalid_format'))
+    .find(
+      (error) =>
+        error && !(error instanceof ApiError && ['invalid_format', 'fields_need_review'].includes(error.code)),
+    )
 
   // Closing the page while files are still being sent would lose them; reading continues on the server.
   useEffect(() => {
@@ -65,6 +73,34 @@ export default function DevicePage() {
   const selectField = (name: string) => {
     confirm.reset()
     setSearchParams({ field: name }, { replace: true })
+  }
+
+  /** Approval refused because fields wait for a person: name them by their labels and open the first one. */
+  const refusedFields =
+    approve.error instanceof ApiError && approve.error.code === 'fields_need_review'
+      ? ((approve.error.details?.fields as string[] | undefined) ?? [])
+      : []
+  const refusedLabels = refusedFields.map((name) => fields.find((field) => field.name === name)?.label ?? name)
+
+  const readyToApprove =
+    device?.status === 'draft' &&
+    waiting === 0 &&
+    device.photos.length > 0 &&
+    device.fields_needing_review.length === 0
+
+  function startApprove() {
+    changes.forEach((change) => change.reset())
+    approve.mutate(undefined, {
+      onError: (error) => {
+        const first = error instanceof ApiError ? (error.details?.fields as string[] | undefined)?.[0] : undefined
+        if (first) setSearchParams({ field: first }, { replace: true })
+      },
+    })
+  }
+
+  function startReopen() {
+    changes.forEach((change) => change.reset())
+    reopen.mutate(undefined)
   }
 
   /** Saves a decision; then goes on to the next field that still waits for a person, if there is one. */
@@ -126,7 +162,21 @@ export default function DevicePage() {
                   Last change to the order: {data.last_changed_by ?? 'unknown'} · {localTime(data.last_changed_at)}
                 </span>
               )}
+              <DeviceActions
+                device={device}
+                waiting={waiting}
+                busy={approve.isPending || reopen.isPending || confirm.isPending}
+                onApprove={startApprove}
+                onReopen={startReopen}
+              />
             </div>
+
+            {refusedLabels.length > 0 && (
+              <IxMessageBar type="warning">
+                Not approved: {refusedLabels.join(', ')} {refusedLabels.length === 1 ? 'still needs' : 'still need'} a
+                decision. The first one is open below.
+              </IxMessageBar>
+            )}
 
             <ChangeError
               error={changeError}
@@ -166,17 +216,39 @@ export default function DevicePage() {
                   <section className="card">
                     <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
                   </section>
-                  {selectedField && (
-                    <FieldReview
-                      key={selectedField.name}
-                      field={selectedField}
-                      photos={device.photos}
-                      editable={device.status === 'draft'}
-                      busy={confirm.isPending}
-                      error={confirm.error}
-                      onDecide={(decision) => decide(selectedField, decision)}
-                    />
-                  )}
+                  <div className="review-column">
+                    {selectedField && (
+                      <FieldReview
+                        key={selectedField.name}
+                        field={selectedField}
+                        photos={device.photos}
+                        editable={device.status === 'draft'}
+                        busy={confirm.isPending}
+                        error={confirm.error}
+                        onDecide={(decision) => decide(selectedField, decision)}
+                        onDismiss={() => confirm.reset()}
+                      />
+                    )}
+                    {/* The review ends where the person is: after the last field, approving is one click away
+                        without scrolling back to the top of the page. */}
+                    {device.status === 'approved' ? (
+                      <section className="card review-done">
+                        <span>Approved by {device.approved_by}.</span>
+                        <IxButton variant="subtle-primary" disabled={reopen.isPending} onClick={startReopen}>
+                          Reopen
+                        </IxButton>
+                      </section>
+                    ) : (
+                      readyToApprove && (
+                        <section className="card review-done">
+                          <span>All fields are decided.</span>
+                          <IxButton disabled={approve.isPending || confirm.isPending} onClick={startApprove}>
+                            Approve device
+                          </IxButton>
+                        </section>
+                      )
+                    )}
+                  </div>
                 </div>
               </>
             ) : (
