@@ -7,7 +7,7 @@ from pydantic_ai import BinaryContent
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from app.adapters.outbound.llm.pydantic_ai_vision_reader import PydanticAiVisionReader
+from app.adapters.outbound.llm.pydantic_ai_vision_reader import PydanticAiVisionReader, answer_settings
 from app.core.domain.device_types import CIRCUIT_BREAKER
 
 ID_NO = CIRCUIT_BREAKER.field("id_no")
@@ -66,8 +66,14 @@ def test_the_answer_is_short_cold_and_time_limited():
     settings = seen[0][1].model_settings or {}
     assert settings["temperature"] == 0.0
     assert settings["timeout"] == 7
-    assert settings["max_tokens"] <= 200
+    assert settings["max_tokens"] <= 1000
     assert seen[0][1].function_tools == []  # no tools to call
+
+
+def test_reasoning_is_turned_off():
+    # Reading a printed value needs none; a reasoning model routed by openrouter/free spent the whole
+    # output budget thinking and never answered. (FunctionModel drops this setting, so it is checked here.)
+    assert answer_settings(20)["thinking"] is False
 
 
 def test_a_malformed_answer_gets_one_more_chance():

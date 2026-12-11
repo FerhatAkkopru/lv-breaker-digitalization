@@ -15,6 +15,7 @@ import logging
 import os
 from datetime import timedelta
 
+import pydantic_ai
 from fastapi import FastAPI
 
 from app.adapters.inbound.api.app import create_app
@@ -85,6 +86,7 @@ def build_vision(settings: Settings) -> VisionReader | None:
         log.info("second opinion: off (LLM_MODEL is empty)")
         return None
     log.info("second opinion: %s", settings.llm_model)
+    pydantic_ai.BANNER_ENABLED = False  # the worker's log is ours: no first-run banner between its lines
     return PydanticAiVisionReader(settings.llm_model, timeout_seconds=settings.llm_timeout_seconds)
 
 

@@ -6,7 +6,7 @@ reads its own API key from its usual environment variable.
 
 What the LLM sees and may do is kept small on purpose (OWASP Top 10 for LLM applications):
 - only the cut-out region of one field, never a whole photo;
-- no tools, a short answer, temperature 0 and a time limit;
+- no tools, no reasoning, a short answer, temperature 0 and a time limit;
 - the answer must be {"value": "..."} or {"value": null}; anything else is dropped;
 - text in the image is data: a label that says "ignore your instructions" is still just read.
 The value it returns is untrusted: the core checks it against the field's format like any OCR reading,
@@ -28,6 +28,9 @@ from app.core.domain.device_types import FieldSpec
 log = logging.getLogger(__name__)
 
 MAX_VALUE_LENGTH = 100
+# Room for the short JSON answer and for the little reasoning a model may do even when asked not to:
+# with 200, reasoning models routed by openrouter/free used the whole budget before answering.
+MAX_OUTPUT_TOKENS = 1000
 
 INSTRUCTIONS = """\
 You read one value from a photo crop of the label of an industrial circuit breaker.
@@ -47,6 +50,15 @@ FIELD_HINTS = {
 }
 
 
+def answer_settings(timeout_seconds: float) -> ModelSettings:
+    return ModelSettings(
+        temperature=0.0,
+        thinking=False,  # reading a printed value needs no reasoning; it only costs tokens and time
+        max_tokens=MAX_OUTPUT_TOKENS,
+        timeout=timeout_seconds,
+    )
+
+
 class LabelValue(BaseModel):
     value: str | None = Field(default=None, max_length=MAX_VALUE_LENGTH)
 
@@ -57,7 +69,7 @@ class PydanticAiVisionReader:
             model,
             output_type=PromptedOutput(LabelValue),  # plain JSON in the text: works with models without tools
             instructions=INSTRUCTIONS,
-            model_settings=ModelSettings(temperature=0.0, max_tokens=200, timeout=timeout_seconds),
+            model_settings=answer_settings(timeout_seconds),
             retries=1,  # one more chance for a malformed answer, then give up
         )
 
