@@ -29,6 +29,12 @@ class Settings:
     reading_idle_seconds: float = 1.0  # how often an idle worker looks at the queue
     reading_lease_minutes: int = 10  # a photo held longer by a silent worker is given to another one
     reading_max_attempts: int = 3  # tries before a photo is marked as failed
+    # Second opinion of a vision LLM on fields the OCR is not sure about. A Pydantic AI model name,
+    # "<provider>:<model>", e.g. "openrouter:openrouter/free"; empty means no second opinion.
+    # The provider's API key is read by the provider itself from its usual variable (OPENROUTER_API_KEY),
+    # so the key never sits in this object and cannot end up in a log line that prints the settings.
+    llm_model: str | None = None
+    llm_timeout_seconds: float = 20.0  # one answer; a slow or silent LLM must not hold the reading worker
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -47,6 +53,8 @@ class Settings:
             reading_idle_seconds=_number(env, "READING_IDLE_SECONDS", 1.0, float, 0.1, 60.0),
             reading_lease_minutes=_number(env, "READING_LEASE_MINUTES", 10, int, 1, 120),
             reading_max_attempts=_number(env, "READING_MAX_ATTEMPTS", 3, int, 1, 10),
+            llm_model=_model_name(env, "LLM_MODEL"),
+            llm_timeout_seconds=_number(env, "LLM_TIMEOUT_SECONDS", 20.0, float, 1.0, 120.0),
         )
 
 
@@ -55,6 +63,16 @@ def _required(env: Mapping[str, str], name: str) -> str:
     if not value:
         raise SettingsError(f"{name} is not set")
     return value
+
+
+def _model_name(env: Mapping[str, str], name: str) -> str | None:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    provider, _, model = raw.partition(":")
+    if not provider or not model:
+        raise SettingsError(f"{name} must look like <provider>:<model>, e.g. openrouter:openrouter/free, got {raw!r}")
+    return raw
 
 
 def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:

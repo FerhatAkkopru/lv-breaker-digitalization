@@ -63,3 +63,26 @@ def test_reading_worker_settings_have_sensible_defaults_and_limits():
     assert (settings.reading_idle_seconds, settings.reading_lease_minutes, settings.reading_max_attempts) == (1.0, 10, 3)
     with pytest.raises(SettingsError, match="READING_MAX_ATTEMPTS"):
         Settings.from_env({**BASE, "READING_MAX_ATTEMPTS": "0"})
+
+
+def test_no_llm_unless_a_model_is_named():
+    settings = Settings.from_env(BASE)
+    assert settings.llm_model is None
+    assert settings.llm_timeout_seconds == 20.0
+
+
+def test_llm_model_and_timeout_are_read():
+    settings = Settings.from_env({**BASE, "LLM_MODEL": " openrouter:openrouter/free ", "LLM_TIMEOUT_SECONDS": "8"})
+    assert settings.llm_model == "openrouter:openrouter/free"
+    assert settings.llm_timeout_seconds == 8.0
+
+
+@pytest.mark.parametrize("value", ["openrouter/free", ":free", "openrouter:"])
+def test_llm_model_without_a_provider_is_refused(value):
+    with pytest.raises(SettingsError, match="LLM_MODEL"):
+        Settings.from_env({**BASE, "LLM_MODEL": value})
+
+
+def test_the_api_key_is_not_kept_in_the_settings():
+    settings = Settings.from_env({**BASE, "LLM_MODEL": "openrouter:x/y", "OPENROUTER_API_KEY": "sk-or-secret"})
+    assert "sk-or-secret" not in repr(settings)
