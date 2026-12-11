@@ -2,10 +2,15 @@
 
 1. OCR reads the stored copy of the photo (upright, without metadata). Each detected value becomes
    an OCR reading of the device.
-2. When this was the device's last waiting photo, fields that still need review get one second
-   opinion from the vision LLM: on the region OCR read the value from (best confidence), or, if OCR
-   found nothing, on the photos one by one until the LLM reads a value.
+2. When this was the device's last waiting photo, each field that still needs review gets one second
+   opinion from the vision LLM, on the region OCR read the value from (the most confident reading).
+   Only that crop leaves the system, never a whole photo: a field OCR did not find at all has no region,
+   so it goes to a person without a second opinion.
 3. Nothing is approved here. The device stays a draft until a person approves it.
+
+The LLM is asked after the OCR readings are saved and outside any save: a slow answer never holds the
+order, and when someone saves in between only the answers are applied again, the LLM is not asked twice.
+A field a person decided while the LLM was thinking keeps the person's decision.
 
 The worker saves under the name READER, so the screen shows who made the change. People may change
 the same order while OCR runs; the save then meets a newer version. The worker does not overwrite it:
@@ -15,9 +20,9 @@ it loads the order again and applies its readings to the current version (OCR it
 from collections.abc import Callable
 from uuid import UUID
 
-from app.core.domain.entities import Device, Order, PhotoStatus
+from app.core.domain.entities import DeviceStatus, Order, PhotoStatus
 from app.core.domain.errors import ConcurrentModification
-from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Reading, Source
+from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, FieldStatus, Reading, Source
 from app.core.ports.ocr_reader import DetectedField, OcrReader
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.photo_storage import PhotoStorage
@@ -84,36 +89,56 @@ class ReadPhoto:
             for found in detected:
                 device.add_reading(found.name, self._ocr_reading(found, photo_id), threshold=self._threshold)
             device.finish_reading(photo_id)
-            if self._vision is not None and not device.photos_being_read:
-                self._ask_second_opinion(self._vision, device)
             return True
 
-        return change_as_reader(self._orders, order_no, apply)
+        if not change_as_reader(self._orders, order_no, apply):
+            return False
+        if self._vision is not None:
+            self._ask_second_opinion(self._vision, order_no, device_id)
+        return True
 
     @staticmethod
     def _ocr_reading(found: DetectedField, photo_id: UUID) -> Reading:
         return Reading(found.value, Source.OCR, photo_id, found.confidence, found.corrected, found.box)
 
-    def _ask_second_opinion(self, vision: VisionReader, device: Device) -> None:
-        for name in device.fields_needing_review:
-            located = [r for r in device.fields[name].readings if r.source is Source.OCR and r.box and r.photo_id]
-            if located:
-                best = max(located, key=lambda reading: reading.confidence or 0.0)
-                stored_name = device.photo(best.photo_id).stored_name
-                candidates = [(best.photo_id, self._storage.crop(stored_name, best.box), best.box)]
-            else:  # OCR found nothing for this field: show whole photos, the region is unknown
-                candidates = [
-                    (photo.id, self._storage.load(photo.stored_name), None)
-                    for photo in device.photos
-                    if photo.status is PhotoStatus.READ
-                ]
+    def _ask_second_opinion(self, vision: VisionReader, order_no: str, device_id: UUID) -> None:
+        device = get_order(self._orders, order_no).device(device_id)
+        if device.status is not DeviceStatus.DRAFT or device.photos_being_read:
+            return  # not the last photo: the others may still read these fields themselves
 
-            for photo_id, image, box in candidates:
-                value = vision.read_field(image, device.spec.field(name))
-                if value and value.strip():
-                    reading = Reading(value.strip(), Source.LLM, photo_id, box=box)
+        answers: list[tuple[str, Reading]] = []
+        for name in device.fields_needing_review:
+            field = device.fields[name]
+            located = [r for r in field.readings if r.source is Source.OCR and r.box and r.photo_id]
+            if not located or field.has_reading_from(Source.LLM):
+                continue  # nothing to cut out, or already asked (e.g. two workers finished together)
+            best = max(located, key=lambda reading: reading.confidence or 0.0)
+            try:
+                crop = self._storage.crop(device.photo(best.photo_id).stored_name, best.box)
+            except ValueError:
+                continue  # the region is not on the photo; a person reads it
+            value = (vision.read_field(crop, device.spec.field(name)) or "").strip()
+            if value:
+                answers.append((name, Reading(value, Source.LLM, best.photo_id, box=best.box)))
+        if not answers:
+            return
+
+        def apply(current: Order) -> bool:
+            device = current.device(device_id)
+            if device.status is not DeviceStatus.DRAFT:
+                return False  # approved meanwhile: the person's decision stands
+            added = False
+            for name, reading in answers:
+                field = device.fields[name]
+                if field.status is FieldStatus.NEEDS_REVIEW and not field.has_reading_from(Source.LLM):
                     device.add_reading(name, reading, threshold=self._threshold)
-                    break
+                    added = True
+            return added
+
+        try:
+            change_as_reader(self._orders, order_no, apply)
+        except ConcurrentModification:
+            pass  # the order keeps changing under us: go without a second opinion, the OCR readings are saved
 
 
 class FailPhotoReading:

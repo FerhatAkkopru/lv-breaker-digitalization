@@ -85,6 +85,9 @@ services:
       READING_IDLE_SECONDS: ${READING_IDLE_SECONDS:-}
       READING_LEASE_MINUTES: ${READING_LEASE_MINUTES:-}
       READING_MAX_ATTEMPTS: ${READING_MAX_ATTEMPTS:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # only the worker talks to the LLM
     volumes:
       - *photos
     healthcheck:

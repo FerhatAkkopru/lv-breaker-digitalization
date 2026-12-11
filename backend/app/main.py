@@ -1,6 +1,6 @@
 """Composition root: the one place that decides which adapter stands behind each port.
 
-Everything else depends on ports; only this file names PostgreSQL, the disk, PaddleOCR and
+Everything else depends on ports; only this file names PostgreSQL, the disk, PaddleOCR, Pydantic AI and
 the demo sign-in. Swapping one of them (a cloud bucket for photos, company SSO for sign-in)
 means changing a line here, not the core.
 
@@ -20,12 +20,14 @@ from fastapi import FastAPI
 from app.adapters.inbound.api.app import create_app
 from app.adapters.inbound.api.services import Services
 from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
+from app.adapters.outbound.llm.pydantic_ai_vision_reader import PydanticAiVisionReader
 from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader, PaddleTextRecognizer
 from app.adapters.outbound.persistence.database import create_database_engine
 from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
 from app.adapters.outbound.persistence.sql_reading_queue import SqlReadingQueue
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.ports.ocr_reader import OcrReader
+from app.core.ports.vision_reader import VisionReader
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
 from app.core.use_cases.read_next_photo import ReadNextPhoto
@@ -33,6 +35,8 @@ from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.view_orders import GetOrder, ListOrders
 from app.settings import Settings
+
+log = logging.getLogger(__name__)
 
 
 def build_services(settings: Settings) -> Services:
@@ -71,6 +75,19 @@ def build_ocr(settings: Settings) -> PaddleOcrReader:
     )
 
 
+def build_vision(settings: Settings) -> VisionReader | None:
+    """The vision LLM for second opinions, or None when LLM_MODEL is empty.
+
+    A missing API key or an unknown provider stops the worker at start-up with Pydantic AI's message
+    (which names the variable, never its value), instead of failing on every photo later.
+    """
+    if settings.llm_model is None:
+        log.info("second opinion: off (LLM_MODEL is empty)")
+        return None
+    log.info("second opinion: %s", settings.llm_model)
+    return PydanticAiVisionReader(settings.llm_model, timeout_seconds=settings.llm_timeout_seconds)
+
+
 def build_reading_worker(settings: Settings, *, ocr: OcrReader) -> ReadNextPhoto:
     """Wire one turn of the reading worker: queue -> read the photo -> save the readings."""
     engine = create_database_engine(settings.database_url)
@@ -78,7 +95,7 @@ def build_reading_worker(settings: Settings, *, ocr: OcrReader) -> ReadNextPhoto
     photos = LocalPhotoStorage(settings.photo_dir, max_bytes=settings.photo_max_bytes, max_side=settings.photo_max_side)
     return ReadNextPhoto(
         SqlReadingQueue(engine, lease=timedelta(minutes=settings.reading_lease_minutes)),
-        ReadPhoto(orders, photos, ocr, vision=None, threshold=settings.ocr_confidence_threshold),  # LLM comes on day 6
+        ReadPhoto(orders, photos, ocr, vision=build_vision(settings), threshold=settings.ocr_confidence_threshold),
         FailPhotoReading(orders),
         max_attempts=settings.reading_max_attempts,
     )

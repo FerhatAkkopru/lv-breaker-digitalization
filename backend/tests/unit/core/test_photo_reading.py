@@ -237,7 +237,7 @@ def test_the_llm_is_asked_only_after_the_last_photo_and_on_the_region_ocr_used(o
     assert device_of(orders, device_id).fields["id_no"].status is FieldStatus.READY
 
 
-def test_field_missed_by_ocr_is_asked_on_each_photo_until_the_llm_reads_it(orders, storage):
+def test_a_field_ocr_did_not_find_goes_to_a_person_and_no_whole_photo_is_sent(orders, storage):
     ocr = {FRONT: [detected("id_no"), detected("yellow_label")], SIDE: STRONG_OCR[SIDE]}
     vision = FakeVisionReader({(SIDE, "in_rating"): VALUES["in_rating"]})
     device_id, photo_ids = upload(orders, storage)
@@ -245,10 +245,86 @@ def test_field_missed_by_ocr_is_asked_on_each_photo_until_the_llm_reads_it(order
     for photo_id in photo_ids:
         reader.execute(ORDER_NO, device_id, photo_id)
 
-    assert vision.calls == [(FRONT, "in_rating"), (SIDE, "in_rating")]
+    assert vision.calls == []  # no region to cut out: nothing is sent
     in_rating = device_of(orders, device_id).fields["in_rating"]
-    assert in_rating.status is FieldStatus.NEEDS_REVIEW  # an LLM reading alone is never enough
-    assert in_rating.has_reading_from(Source.LLM)
+    assert in_rating.status is FieldStatus.NEEDS_REVIEW
+    assert not in_rating.has_reading_from(Source.LLM)
+
+
+def weak_id_ocr():
+    return {FRONT: [detected("id_no", 0.70, box=ID_BOX), detected("in_rating"), detected("yellow_label")], SIDE: STRONG_OCR[SIDE]}
+
+
+def test_an_llm_reading_alone_never_makes_a_field_reliable(orders, storage):
+    device_id, (front_id, side_id) = upload(orders, storage)
+    front_name = device_of(orders, device_id).photo(front_id).stored_name
+    other_value = "OE/999999999999"
+    vision = FakeVisionReader({(f"{front_name}@{ID_BOX}".encode(), "id_no"): other_value})
+    reader = ReadPhoto(orders, storage, FakeOcrReader(weak_id_ocr()), vision)
+    for photo_id in (front_id, side_id):
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+    id_no = device_of(orders, device_id).fields["id_no"]
+    assert id_no.status is FieldStatus.NEEDS_REVIEW  # OCR and LLM disagree: a person decides
+    assert id_no.has_conflict
+
+
+def test_a_save_in_between_applies_the_answers_again_without_asking_the_llm_twice(orders, storage):
+    device_id, (front_id, side_id) = upload(orders, storage)
+    front_name = device_of(orders, device_id).photo(front_id).stored_name
+    vision = FakeVisionReader({(f"{front_name}@{ID_BOX}".encode(), "id_no"): VALUES["id_no"]})
+    ReadPhoto(orders, storage, FakeOcrReader(weak_id_ocr())).execute(ORDER_NO, device_id, front_id)
+
+    class AliSavesWhileTheLlmAnswers(InMemoryOrderRepository):
+        def __init__(self, inner):
+            self.__dict__.update(inner.__dict__)
+            self.interrupted = False
+
+        def save(self, order):
+            llm_answer_saved = any(
+                f.has_reading_from(Source.LLM) for f in order.device(device_id).fields.values()
+            )
+            if llm_answer_saved and not self.interrupted:
+                self.interrupted = True
+                ConfirmField(self).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], "ali")
+            super().save(order)
+
+    racing = AliSavesWhileTheLlmAnswers(orders)
+    ReadPhoto(racing, storage, FakeOcrReader(weak_id_ocr()), vision).execute(ORDER_NO, device_id, side_id)
+
+    device = racing.get(ORDER_NO).device(device_id)
+    assert len(vision.calls) == 1
+    assert device.fields["mlfb"].confirmed_by == "ali"
+    assert device.fields["id_no"].status is FieldStatus.READY  # OCR and LLM agree
+
+
+def test_a_field_a_person_decided_while_the_llm_was_thinking_keeps_the_decision(orders, storage):
+    device_id, (front_id, side_id) = upload(orders, storage)
+    ReadPhoto(orders, storage, FakeOcrReader(weak_id_ocr())).execute(ORDER_NO, device_id, front_id)
+
+    class AliDecidesFirst(FakeVisionReader):
+        def read_field(self, image, field):
+            ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", "OE/111111111111", "ali")
+            return VALUES["id_no"]
+
+    ReadPhoto(orders, storage, FakeOcrReader(weak_id_ocr()), AliDecidesFirst()).execute(ORDER_NO, device_id, side_id)
+
+    id_no = device_of(orders, device_id).fields["id_no"]
+    assert (id_no.value, id_no.confirmed_by) == ("OE/111111111111", "ali")
+    assert not id_no.has_reading_from(Source.LLM)
+
+
+def test_no_answer_from_the_llm_leaves_the_ocr_readings_saved(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+    vision = FakeVisionReader()  # answers None, like an adapter that could not reach the model
+    reader = ReadPhoto(orders, storage, FakeOcrReader(weak_id_ocr()), vision)
+    for photo_id in photo_ids:
+        assert reader.execute(ORDER_NO, device_id, photo_id) is True
+
+    device = device_of(orders, device_id)
+    assert len(vision.calls) == 1
+    assert not device.photos_being_read
+    assert device.fields["id_no"].status is FieldStatus.NEEDS_REVIEW
 
 
 # --- failing and trying again ----------------------------------------------
