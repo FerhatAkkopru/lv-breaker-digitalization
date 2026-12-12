@@ -25,7 +25,8 @@ export default function OrderPage() {
   const addDevice = useOrderChange(orderNo, (api, etag, panel: number) =>
     api.addDevice(orderNo, etag, panel, 'circuit_breaker'),
   )
-  const changes = [addPanel, markEmpty, addDevice]
+  const removePanel = useOrderChange(orderNo, (api, etag, number: number) => api.removePanel(orderNo, etag, number))
+  const changes = [addPanel, markEmpty, addDevice, removePanel]
   const busy = changes.some((change) => change.isPending)
   const changeError = changes.find((change) => change.error)?.error
 
@@ -161,6 +162,7 @@ export default function OrderPage() {
                 busy={busy}
                 onAddDevice={() => addDeviceTo(panel.number)}
                 onMarkEmpty={() => start(markEmpty, panel.number)}
+                onRemove={() => start(removePanel, panel.number)}
               />
             ))}
           </>

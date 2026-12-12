@@ -18,7 +18,7 @@ from app.core.domain.errors import (
 from app.core.domain.fields import FieldStatus, Source
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, RemoveDevice, RemovePanel
 from app.core.use_cases.read_photo import READER, FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField
 from tests.unit.core.fakes import FakeOcrReader, FakeVisionReader, InMemoryOrderRepository, InMemoryPhotoStorage
@@ -429,3 +429,37 @@ def test_removing_a_photo_from_an_outdated_screen_is_refused(orders, storage):
     with pytest.raises(ConcurrentModification):
         RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali", expected_version=stale)
     assert len(storage.files) == 2
+
+
+# --- removing a device or a panel with its photos ----------------------------
+
+
+def read_all(orders, storage, device_id, photo_ids):
+    reader = ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR))
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+
+def test_removing_a_device_deletes_its_photo_files(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+    read_all(orders, storage, device_id, photo_ids)
+
+    RemoveDevice(orders, storage).execute(ORDER_NO, device_id, user="ali")
+
+    assert orders.get(ORDER_NO).panel(1).devices == []
+    assert storage.files == {}
+    assert orders.get(ORDER_NO).last_changed_by == "ali"
+
+
+def test_removing_a_panel_deletes_the_photo_files_of_all_its_devices(orders, storage):
+    first, first_photos = upload(orders, storage)
+    read_all(orders, storage, first, first_photos)
+    second = AddDevice(orders).execute(ORDER_NO, 1, DeviceType.CIRCUIT_BREAKER, user="tester")
+    second_photos = AddDevicePhotos(orders, storage).execute(ORDER_NO, second, [FRONT], user="tester")
+    read_all(orders, storage, second, second_photos)
+    assert len(storage.files) == 3
+
+    RemovePanel(orders, storage).execute(ORDER_NO, 1, user="ali")
+
+    assert orders.get(ORDER_NO).panels == {}
+    assert storage.files == {}

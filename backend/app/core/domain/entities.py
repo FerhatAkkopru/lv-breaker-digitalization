@@ -14,6 +14,7 @@ from app.core.domain import formats
 from app.core.domain.device_types import DEVICE_TYPES, DeviceType, DeviceTypeSpec
 from app.core.domain.errors import (
     DeviceAlreadyApproved,
+    DeviceBusy,
     DeviceNotFound,
     DeviceNotReviewed,
     DuplicatePanel,
@@ -154,6 +155,13 @@ class Device:
         self.status = DeviceStatus.APPROVED
         self.approved_by = user
 
+    def ensure_removable(self) -> None:
+        """A device can be taken out of its panel unless a person approved it (reopen it first) or the reading
+        worker may still write to it (photos being read, the LLM being asked): its results would be lost."""
+        self._ensure_draft()
+        if self.photos_being_read or self.second_opinion_pending:
+            raise DeviceBusy(self.id)
+
     def reopen(self) -> None:
         """Back to draft, e.g. to fix a value after approval."""
         self.status = DeviceStatus.DRAFT
@@ -197,6 +205,15 @@ class Panel:
             raise PanelMarkedEmpty(self.number)
         self.devices.append(device)
 
+    def remove_device(self, device_id: UUID) -> Device:
+        """Take a device out, e.g. one added by mistake; returns it, so its photo files can be deleted too."""
+        for device in self.devices:
+            if device.id == device_id:
+                device.ensure_removable()
+                self.devices.remove(device)
+                return device
+        raise DeviceNotFound(device_id)
+
     def mark_no_devices(self) -> None:
         if self.devices:
             raise PanelHasDevices(self.number)
@@ -237,6 +254,23 @@ class Order:
         panel = Panel(number)
         self.panels[number] = panel
         return panel
+
+    def remove_panel(self, number: int) -> list[Device]:
+        """Take a panel out with its devices, all or nothing; returns the devices, so their photo files can go.
+
+        Refused when any of its devices could not be removed on its own (approved, or still being read).
+        """
+        panel = self.panel(number)
+        for device in panel.devices:
+            device.ensure_removable()
+        del self.panels[number]
+        return panel.devices
+
+    def remove_device(self, device_id: UUID) -> Device:
+        for panel in self.panels.values():
+            if any(device.id == device_id for device in panel.devices):
+                return panel.remove_device(device_id)
+        raise DeviceNotFound(device_id)
 
     def device(self, device_id: UUID) -> Device:
         for panel in self.panels.values():

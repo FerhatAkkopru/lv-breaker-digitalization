@@ -131,6 +131,12 @@ confirmed stays: it was their decision, not a reading. A photo still being read 
 readings would come back), and neither can a photo of an approved device. The record is saved before the file
 is deleted, so a failure can leave a file without a record, never a record without its file.
 
+**Removing panels and devices:** a panel or a breaker added by mistake can be removed, after one more
+question, with its photos, their files and everything read from them; a panel goes with all its breakers or
+not at all. An approved breaker is someone's checked work, so it must be reopened first, and a breaker whose
+photos are still being read (or whose LLM answer is awaited) is refused, because the worker could still write
+to it. The breakers of a panel are numbered by position, so "Circuit breaker 2" becomes 1 when the first goes.
+
 **Customer report:** the order's list is made in the customer's own format (the "PL" sheet): a header with
 order, customer, cubicle type and who checked it, then pages of seven panel blocks. A block is one breaker:
 the yellow label on two lines without its dashes (`-QA1 / -MCB01` → `QA1`, `MCB01`), the rated current, the
@@ -292,7 +298,9 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | GET | `/api/orders/{order_no}` | One order with its panels, devices and fields |
 | POST | `/api/orders/{order_no}/panels` | Add a panel |
 | POST | `/api/orders/{order_no}/panels/{number}/no-devices` | Mark a panel as having no devices |
+| DELETE | `/api/orders/{order_no}/panels/{number}` | Remove a panel with its devices (`409` while one is approved or busy) |
 | POST | `/api/orders/{order_no}/panels/{number}/devices` | Add a device |
+| DELETE | `/api/orders/{order_no}/devices/{device_id}` | Remove a device with its photos (`409 device_approved` / `device_busy`) |
 | POST | `/api/orders/{order_no}/devices/{device_id}/photos` | Upload photos; answers `202` at once, the worker reads them |
 | POST | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry` | Queue a photo the reader gave up on again |
 | DELETE | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}` | Remove a photo and what was read from it (`409 photo_being_read` while it is read) |

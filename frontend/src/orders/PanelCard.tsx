@@ -1,14 +1,17 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { addIcons } from '@siemens/ix-icons'
-import { iconPhotoCamera, iconPlus } from '@siemens/ix-icons/icons'
-import { IxButton, IxIcon } from '@siemens/ix-react'
+import { iconPhotoCamera, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
+import { IxButton, IxIcon, IxIconButton } from '@siemens/ix-react'
 import type { Device, Panel } from '../api/client'
 import AuthImage from '../common/AuthImage'
+import ConfirmRow from '../common/ConfirmRow'
 import StatusChip from '../common/StatusChip'
 import { deviceIdentity } from '../devices/identity'
+import { panelRemoveBlocker } from '../devices/removable'
 import { DEVICE_TYPE_LABEL } from './labels'
 
-addIcons({ iconPhotoCamera, iconPlus })
+addIcons({ iconPhotoCamera, iconPlus, iconTrashcan })
 
 interface Props {
   orderNo: string
@@ -16,6 +19,8 @@ interface Props {
   busy: boolean
   onAddDevice: () => void
   onMarkEmpty: () => void
+  /** Removes the panel with its devices; asked once more before it happens. */
+  onRemove: () => void
 }
 
 function panelStatus(panel: Panel) {
@@ -47,18 +52,46 @@ function deviceStatus(device: Device) {
 }
 
 /** A panel and its devices. Each device is one card to tap; the last tile adds another device. */
-export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmpty }: Props) {
+export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmpty, onRemove }: Props) {
+  const [asking, setAsking] = useState(false)
+  const blocker = panelRemoveBlocker(panel)
+  const count = panel.devices.length
+  const what = count === 0 ? '' : ` with its ${count === 1 ? 'breaker' : `${count} breakers`}, their photos and readings`
+
   return (
     <section className="panel" id={`panel-${panel.number}`} aria-label={`Panel ${panel.number}`}>
       <header className="panel__header">
         <h2 className="panel__title">Panel {panel.number}</h2>
         {panelStatus(panel)}
-        {!panel.no_devices && panel.devices.length === 0 && (
-          <IxButton variant="subtle-tertiary" className="panel__aside" disabled={busy} onClick={onMarkEmpty}>
-            Mark as having no devices
-          </IxButton>
-        )}
+        <span className="panel__aside">
+          {!panel.no_devices && panel.devices.length === 0 && (
+            <IxButton variant="subtle-tertiary" disabled={busy} onClick={onMarkEmpty}>
+              Mark as having no devices
+            </IxButton>
+          )}
+          <IxIconButton
+            icon={iconTrashcan}
+            variant="subtle-tertiary"
+            aria-label={`Remove panel ${panel.number}`}
+            title={blocker ?? `Remove panel ${panel.number}`}
+            disabled={busy || blocker !== null}
+            onClick={() => setAsking(true)}
+          />
+        </span>
       </header>
+
+      {asking && (
+        <ConfirmRow
+          message={`Remove panel ${panel.number}${what}?`}
+          confirmLabel="Remove panel"
+          busy={busy}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            onRemove()
+          }}
+        />
+      )}
 
       {!panel.no_devices && (
         <ul className="device-grid">

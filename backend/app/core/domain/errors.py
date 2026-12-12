@@ -143,6 +143,14 @@ class PhotoBeingRead(DomainError):
         self.photo_id = photo_id
 
 
+class DeviceBusy(DomainError):
+    """The reading worker may be writing to this device: its photos are being read or the LLM is asked."""
+
+    def __init__(self, device_id: object):
+        super().__init__("the device's photos are still being read; remove it after that")
+        self.device_id = device_id
+
+
 class PhotosStillBeingRead(DomainError):
     def __init__(self, count: int):
         super().__init__(f"{count} photo(s) of this device are still being read; approve it after that")

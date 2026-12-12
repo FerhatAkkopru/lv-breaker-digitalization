@@ -5,9 +5,10 @@ from uuid import uuid4
 import pytest
 
 from app.core.domain.device_types import DeviceType
-from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo
+from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
 from app.core.domain.errors import (
     DeviceAlreadyApproved,
+    DeviceBusy,
     DeviceNotFound,
     DeviceNotReviewed,
     DuplicatePanel,
@@ -192,3 +193,71 @@ def test_device_is_found_in_any_panel():
 def test_unknown_device_raises():
     with pytest.raises(DeviceNotFound):
         Order("1234567890").device(uuid4())
+
+
+# --- removing devices and panels ---------------------------------------------
+
+
+def order_with(*devices: Device, panel: int = 1) -> Order:
+    order = Order("1234567890")
+    for device in devices:
+        order.panels.setdefault(panel, Panel(panel)).add_device(device)
+    order.panels.setdefault(panel, Panel(panel))
+    return order
+
+
+def test_a_draft_device_is_removed_from_its_panel():
+    keep, remove = breaker(), breaker()
+    order = order_with(keep, remove)
+
+    assert order.remove_device(remove.id) is remove
+    assert order.panel(1).devices == [keep]
+
+
+def test_an_approved_device_must_be_reopened_before_it_is_removed():
+    approved = breaker_with_strong_readings()
+    approved.approve("ali")
+    order = order_with(approved)
+
+    with pytest.raises(DeviceAlreadyApproved):
+        order.remove_device(approved.id)
+    approved.reopen()
+    order.remove_device(approved.id)
+
+
+@pytest.mark.parametrize("busy", ["photo", "llm"])
+def test_a_device_the_worker_may_still_write_to_is_not_removed(busy):
+    device = breaker()
+    if busy == "photo":
+        device.add_photo(Photo(uuid4(), "waiting.jpg", PhotoStatus.PENDING))
+    else:
+        device.second_opinion_pending = True
+    order = order_with(device)
+
+    with pytest.raises(DeviceBusy):
+        order.remove_device(device.id)
+    with pytest.raises(DeviceBusy):
+        order.remove_panel(1)
+    assert order.panel(1).devices == [device]  # nothing was taken out
+
+
+def test_a_panel_is_removed_with_its_devices_all_or_nothing():
+    first, second = breaker(), breaker_with_strong_readings()
+    order = order_with(first, second)
+    second.approve("ali")
+
+    with pytest.raises(DeviceAlreadyApproved):
+        order.remove_panel(1)
+    assert 1 in order.panels
+
+    second.reopen()
+    assert order.remove_panel(1) == [first, second]
+    assert order.panels == {}
+
+
+def test_removing_an_unknown_device_or_panel_raises():
+    order = order_with()
+    with pytest.raises(DeviceNotFound):
+        order.remove_device(uuid4())
+    with pytest.raises(PanelNotFound):
+        order.remove_panel(9)
