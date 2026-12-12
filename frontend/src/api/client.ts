@@ -44,6 +44,14 @@ export class ApiError extends Error {
   }
 }
 
+export type ReportFormat = 'pdf' | 'xlsx'
+
+export interface ReportFile {
+  blob: Blob
+  fileName: string
+  draft: boolean
+}
+
 /** An answer about an order comes with its version; a change must send it back (If-Match). */
 export interface Versioned<T> {
   data: T
@@ -201,6 +209,23 @@ export function createApi(user: string) {
      * A stored photo or a crop of it. Photo addresses need the sign-in header too, which an <img src>
      * cannot send, so the screen fetches the image here and shows it through a blob: address.
      */
+    /**
+     * The customer's report of an order as a file. Fetched with the sign-in header, which a plain link
+     * cannot send; the server names the file (…_PL.pdf, or …_PL_DRAFT.pdf while the order is not ready).
+     */
+    downloadReport: async (orderNo: string, format: ReportFormat): Promise<ReportFile> => {
+      let response: Response
+      try {
+        response = await fetch(`${orderPath(orderNo)}/report.${format}`, { headers: { Authorization: `Demo ${user}` } })
+      } catch {
+        throw new ApiError(0, { error: 'unreachable', message: 'The server cannot be reached.' })
+      }
+      if (!response.ok) throw await readError(response)
+      const disposition = response.headers.get('Content-Disposition') ?? ''
+      const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `${orderNo}_PL.${format}`
+      return { blob: await response.blob(), fileName, draft: response.headers.get('X-Report-Draft') === 'true' }
+    },
+
     fetchImage: async (path: string): Promise<Blob> => {
       const response = await fetch(path, { headers: { Authorization: `Demo ${user}` } })
       if (!response.ok) throw await readError(response)

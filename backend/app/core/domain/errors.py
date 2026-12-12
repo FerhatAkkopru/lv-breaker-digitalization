@@ -149,6 +149,13 @@ class PhotosStillBeingRead(DomainError):
         self.count = count
 
 
+class UnknownReportFormat(DomainError):
+    def __init__(self, requested: str, available: list[str]):
+        super().__init__(f"no report as {requested!r}; available: {', '.join(available)}")
+        self.requested = requested
+        self.available = available
+
+
 class NotAuthenticated(DomainError):
     def __init__(self, reason: str = "sign in first"):
         super().__init__(reason)

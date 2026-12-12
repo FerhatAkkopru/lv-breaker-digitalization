@@ -25,6 +25,7 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.PhotoNotFound, 404, "not_found"),
     (errors.UnknownPhoto, 404, "not_found"),
     (errors.UnknownField, 404, "not_found"),
+    (errors.UnknownReportFormat, 404, "not_found"),
     (errors.ConcurrentModification, 412, "concurrent_modification"),
     (errors.OrderAlreadyExists, 409, "already_exists"),
     (errors.DuplicatePanel, 409, "already_exists"),
@@ -69,6 +70,8 @@ def _details(error: errors.DomainError) -> dict | None:
         return {"fields": error.fields}
     if isinstance(error, errors.PhotosStillBeingRead):
         return {"count": error.count}
+    if isinstance(error, errors.UnknownReportFormat):
+        return {"available": error.available}
     return None
 
 

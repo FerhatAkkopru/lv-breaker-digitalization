@@ -9,6 +9,7 @@ import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
 import PanelCard from './PanelCard'
+import ReportMenu from './ReportMenu'
 import { useOrder, useOrderChange } from './queries'
 
 addIcons({ iconPlus })
@@ -29,6 +30,7 @@ export default function OrderPage() {
   const changeError = changes.find((change) => change.error)?.error
 
   const [addingPanel, setAddingPanel] = useState(false)
+  const [reportError, setReportError] = useState<unknown>(null)
   const [panelNumber, setPanelNumber] = useState<number | undefined>(undefined)
 
   const data = order.data?.data
@@ -89,11 +91,15 @@ export default function OrderPage() {
           )
         }
         actions={
-          data &&
-          !addingPanel && (
-            <IxButton icon={iconPlus} variant="secondary" onClick={() => setAddingPanel(true)}>
-              Panel
-            </IxButton>
+          data && (
+            <>
+              <ReportMenu order={data} onError={setReportError} />
+              {!addingPanel && (
+                <IxButton icon={iconPlus} variant="secondary" onClick={() => setAddingPanel(true)}>
+                  Panel
+                </IxButton>
+              )}
+            </>
           )
         }
       />
@@ -102,6 +108,7 @@ export default function OrderPage() {
         {order.isPending && <IxSpinner />}
         <ErrorBar error={order.error} />
         <ChangeError error={changeError} onReload={reload} />
+        <ErrorBar error={reportError} />
 
         {data && (
           <>

@@ -5,6 +5,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-13
+
+### Added
+- The customer's report (PL list) of an order as PDF and Excel, in the customer's own layout: seven panel
+  blocks per page, the yellow label without dashes on two lines, option codes after `Z `, the ID green when a
+  person confirmed it, "Controlled by" from the people who approved devices
+- `GET /api/orders/{order_no}/report.pdf` and `report.xlsx`; a "Report" menu on the order page
+- Drafts: an order that is not ready gives a report marked on every page and in its file name, without the
+  values of devices that are not approved; the menu says how many panels are still open
+
+### Security
+- Every Excel cell is written as text, so values from photos or people can never run as formulas
+- Reports are made on request, never stored, and sent with `Cache-Control: no-store`
+
 ## [0.8.0] - 2026-12-13
 
 ### Added

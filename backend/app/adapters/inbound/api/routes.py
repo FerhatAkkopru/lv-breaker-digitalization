@@ -21,7 +21,10 @@ from app.adapters.inbound.api.services import Services
 from app.core.domain.entities import Order
 from app.core.domain.errors import InvalidPhoto
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PHOTO_CACHE = "private, max-age=86400, immutable"  # a stored photo never changes; its name is new each time
+# A report holds the customer's device data and changes with every decision: kept by no browser or proxy.
+REPORT_CACHE = "no-store"
 
 
 def get_services(request: Request) -> Services:
@@ -84,6 +87,31 @@ def create_order(
 @router.get("/orders/{order_no}", tags=["orders"])
 def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response: Response) -> schemas.OrderResponse:
     return _current(services, response, order_no)
+
+
+@router.get(
+    "/orders/{order_no}/report.{file_format}",
+    tags=["orders"],
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}, XLSX: {}}, "description": "The report file"}},
+)
+def get_report(order_no: str, file_format: str, services: ServicesDep, user: CurrentUser) -> Response:
+    """The customer's list (PL) of the order as `xlsx` or `pdf`, made from the order as it is now.
+
+    An order that is not ready gives a draft: the file name ends in `_DRAFT`, every page says so, and the
+    `X-Report-Draft` header is `true`. Only approved values are printed.
+    """
+    report = services.make_report.execute(order_no, file_format)
+    return Response(
+        report.content,
+        media_type=report.media_type,
+        headers={
+            # The name is built from a checked order number only, so it needs no quoting rules.
+            "Content-Disposition": f'attachment; filename="{report.file_name}"',
+            "Cache-Control": REPORT_CACHE,
+            "X-Report-Draft": "true" if report.draft else "false",
+        },
+    )
 
 
 # --- panels and devices -----------------------------------------------------------
