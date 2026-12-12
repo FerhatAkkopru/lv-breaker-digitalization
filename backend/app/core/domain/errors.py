@@ -135,6 +135,14 @@ class PhotoNotFailed(DomainError):
         self.photo_id = photo_id
 
 
+class PhotoBeingRead(DomainError):
+    """A photo the reading worker may be reading right now cannot be removed; its readings would come back."""
+
+    def __init__(self, photo_id: object):
+        super().__init__(f"photo {photo_id} is still being read; remove it after that")
+        self.photo_id = photo_id
+
+
 class PhotosStillBeingRead(DomainError):
     def __init__(self, count: int):
         super().__init__(f"{count} photo(s) of this device are still being read; approve it after that")

@@ -30,7 +30,7 @@ from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.ports.ocr_reader import OcrReader
 from app.core.ports.vision_reader import VisionReader
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
-from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
+from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
@@ -62,6 +62,7 @@ def build_services(settings: Settings) -> Services:
         add_device=AddDevice(orders),
         add_device_photos=AddDevicePhotos(orders, photos),
         retry_photo_reading=RetryPhotoReading(orders),
+        remove_photo=RemovePhoto(orders, photos, settings.ocr_confidence_threshold),
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),

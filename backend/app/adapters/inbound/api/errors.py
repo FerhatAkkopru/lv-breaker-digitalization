@@ -33,6 +33,7 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.PanelMarkedEmpty, 409, "panel_marked_empty"),
     (errors.PanelHasDevices, 409, "panel_has_devices"),
     (errors.PhotosStillBeingRead, 409, "photos_being_read"),
+    (errors.PhotoBeingRead, 409, "photo_being_read"),
     (errors.PhotoNotFailed, 409, "photo_not_failed"),
     (errors.PhotoNotPending, 409, "photo_not_pending"),
     (errors.InvalidFieldValue, 422, "invalid_format"),

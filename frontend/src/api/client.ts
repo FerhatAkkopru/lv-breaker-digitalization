@@ -158,6 +158,10 @@ export function createApi(user: string) {
     retryPhoto: (orderNo: string, etag: string, deviceId: string, photoId: string) =>
       request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos/${photoId}/retry`, { ifMatch: etag }),
 
+    /** Removes a photo and everything read from it; the fields are decided again without it. */
+    removePhoto: (orderNo: string, etag: string, deviceId: string, photoId: string) =>
+      request<Order>('DELETE', `${orderPath(orderNo)}/devices/${deviceId}/photos/${photoId}`, { ifMatch: etag }),
+
     /**
      * A person decides the value of a field. `null` confirms an optional field as empty ("not on the label").
      * A value that does not fit the field's format is refused (422 invalid_format) unless

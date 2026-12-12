@@ -163,6 +163,24 @@ def retry_photo(
     return _current(services, response, order_no)
 
 
+@router.delete("/orders/{order_no}/devices/{device_id}/photos/{photo_id}", tags=["devices"])
+def remove_photo(
+    order_no: str,
+    device_id: UUID,
+    photo_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Remove a photo and everything read from it; the fields are decided again without it.
+
+    Values a person confirmed stay. A photo still waiting to be read is refused (409 photo_being_read).
+    """
+    services.remove_photo.execute(order_no, device_id, photo_id, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
 # --- review -------------------------------------------------------------------------
 
 

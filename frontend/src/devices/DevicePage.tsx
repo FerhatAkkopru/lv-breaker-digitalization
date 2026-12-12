@@ -1,27 +1,39 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { IxButton, IxContentHeader, IxEmptyState, IxMessageBar, IxPill, IxSpinner } from '@siemens/ix-react'
-import { ApiError, type Field } from '../api/client'
+import { useParams, useSearchParams } from 'react-router'
+import { IxButton, IxEmptyState, IxMessageBar, IxSpinner } from '@siemens/ix-react'
+import { ApiError, type Device, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
-import { localTime } from '../common/format'
+import PageHeader from '../common/PageHeader'
+import StatusChip from '../common/StatusChip'
+import { useMediaQuery, WIDE } from '../common/useMediaQuery'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
-import DeviceActions from './DeviceActions'
+import FieldList from './FieldList'
+import { deviceIdentity } from './identity'
 import FieldReview, { type Decision } from './FieldReview'
-import FieldTable from './FieldTable'
+import PhotoStrip from './PhotoStrip'
+import PhotoViewer from './PhotoViewer'
 import SecondOpinionBar from './SecondOpinionBar'
-import PhotoTile from './PhotoTile'
-import PhotoUpload from './PhotoUpload'
+
+/** Why the device cannot be approved yet, in words; null when it can. The backend checks the same rules. */
+function approveBlocker(device: Device, waiting: number): string | null {
+  const open = device.fields_needing_review.length
+  if (waiting > 0) return `Wait until ${waiting === 1 ? 'the photo is' : `all ${waiting} photos are`} read`
+  if (device.photos.length === 0) return 'Add photos of the labels first'
+  if (open > 0) return `${open} ${open === 1 ? 'field needs' : 'fields need'} your decision`
+  return null
+}
 
 export default function DevicePage() {
   const { orderNo = '', deviceId = '' } = useParams()
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const wide = useMediaQuery(WIDE)
   const order = useOrder(orderNo)
   const [progress, setProgress] = useState<number | null>(null)
   const [sending, setSending] = useState(0)
   const [rejected, setRejected] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<number | null>(null)
 
   const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
     api.uploadPhotos(orderNo, etag, deviceId, files, setProgress),
@@ -29,14 +41,16 @@ export default function DevicePage() {
   const retry = useOrderChange(orderNo, (api, etag, photoId: string) =>
     api.retryPhoto(orderNo, etag, deviceId, photoId),
   )
+  const remove = useOrderChange(orderNo, (api, etag, photoId: string) =>
+    api.removePhoto(orderNo, etag, deviceId, photoId),
+  )
   const confirm = useOrderChange(orderNo, (api, etag, input: Decision & { field: string }) =>
     api.confirmField(orderNo, etag, deviceId, input.field, input.value, input.acceptInvalidFormat),
   )
   const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
   const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
   const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
-  const changes = [upload, retry, confirm, approve, reopen, askAgain]
-  // A value refused for its format is answered inside the field's panel (keep it anyway?), not as an error bar.
+  const changes = [upload, retry, remove, confirm, approve, reopen, askAgain]
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
@@ -45,6 +59,7 @@ export default function DevicePage() {
       (error) =>
         error && !(error instanceof ApiError && ['invalid_format', 'fields_need_review'].includes(error.code)),
     )
+  const resetAll = () => changes.forEach((change) => change.reset())
 
   // Closing the page while files are still being sent would lose them; reading continues on the server.
   useEffect(() => {
@@ -58,24 +73,29 @@ export default function DevicePage() {
   const panel = data?.panels.find((candidate) => candidate.devices.some((device) => device.id === deviceId))
   const index = panel?.devices.findIndex((device) => device.id === deviceId) ?? -1
   const device = panel?.devices[index]
-  const back = () => navigate(`/orders/${orderNo}`)
 
   const title = device ? `${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}` : 'Device'
-  const subtitle = panel ? `Order ${orderNo} · Panel ${panel.number}` : `Order ${orderNo}`
+  const crumbs = [
+    { label: 'Orders', to: '/orders' },
+    { label: `Order ${orderNo}`, to: `/orders/${orderNo}` },
+    ...(panel ? [{ label: `Panel ${panel.number}`, to: `/orders/${orderNo}#panel-${panel.number}` }] : []),
+  ]
   const waiting = device?.photos.filter((photo) => photo.status === 'pending').length ?? 0
   const read = device?.photos.filter((photo) => photo.status === 'read').length ?? 0
 
   // The chosen field lives in the address (?field=...), so a reload or a shared link opens the same field.
-  // Without a choice, the first field that waits for a person is shown.
+  // On a wide screen the first field that waits for a person is open by default; on a phone nothing is,
+  // so the list stays short until a field is tapped.
   const fields = device?.fields ?? []
-  const selectedField =
-    fields.find((field) => field.name === searchParams.get('field')) ??
-    fields.find((field) => field.status === 'needs_review') ??
-    fields[0]
+  const chosen = fields.find((field) => field.name === searchParams.get('field'))
+  const selectedField = chosen ?? (wide ? (fields.find((f) => f.status === 'needs_review') ?? fields[0]) : undefined)
   const selectField = (name: string) => {
     confirm.reset()
-    setSearchParams({ field: name }, { replace: true })
+    // tapping the open field on a phone closes it again
+    if (!wide && name === chosen?.name) setSearchParams({}, { replace: true })
+    else setSearchParams({ field: name }, { replace: true })
   }
+  const decided = fields.filter((field) => field.status !== 'needs_review').length
 
   /** Approval refused because fields wait for a person: name them by their labels and open the first one. */
   const refusedFields =
@@ -84,14 +104,12 @@ export default function DevicePage() {
       : []
   const refusedLabels = refusedFields.map((name) => fields.find((field) => field.name === name)?.label ?? name)
 
-  const readyToApprove =
-    device?.status === 'draft' &&
-    waiting === 0 &&
-    device.photos.length > 0 &&
-    device.fields_needing_review.length === 0
+  const blocker = device ? approveBlocker(device, waiting) : null
+  const identity = device ? deviceIdentity(device) : []
+  const busy = approve.isPending || reopen.isPending || confirm.isPending
 
   function startApprove() {
-    changes.forEach((change) => change.reset())
+    resetAll()
     approve.mutate(undefined, {
       onError: (error) => {
         const first = error instanceof ApiError ? (error.details?.fields as string[] | undefined)?.[0] : undefined
@@ -101,13 +119,13 @@ export default function DevicePage() {
   }
 
   function startReopen() {
-    changes.forEach((change) => change.reset())
+    resetAll()
     reopen.mutate(undefined)
   }
 
   /** Saves a decision; then goes on to the next field that still waits for a person, if there is one. */
   function decide(field: Field, decision: Decision) {
-    changes.forEach((change) => change.reset())
+    resetAll()
     confirm.mutate(
       { field: field.name, ...decision },
       {
@@ -117,29 +135,92 @@ export default function DevicePage() {
           const at = all.findIndex((candidate) => candidate.name === field.name)
           const next = [...all.slice(at + 1), ...all.slice(0, at)].find((f) => f.status === 'needs_review')
           if (next) setSearchParams({ field: next.name }, { replace: true })
+          else if (!wide) setSearchParams({}, { replace: true })
         },
       },
     )
   }
 
   function startUpload(files: File[]) {
-    changes.forEach((change) => change.reset())
+    resetAll()
     setRejected(null)
     setSending(files.length)
     setProgress(0)
     upload.mutate(files, { onSettled: () => setProgress(null) })
   }
 
-  function startRetry(photoId: string) {
-    changes.forEach((change) => change.reset())
-    retry.mutate(photoId)
-  }
+  const status = device && (
+    <>
+      {device.status === 'approved' ? (
+        <StatusChip tone="success">Approved by {device.approved_by}</StatusChip>
+      ) : waiting > 0 ? (
+        <StatusChip tone="information">
+          Reading photos {read}/{read + waiting}
+        </StatusChip>
+      ) : device.photos.length === 0 ? (
+        <StatusChip tone="neutral">No photos yet</StatusChip>
+      ) : blocker ? (
+        <StatusChip tone="warning">{device.fields_needing_review.length} to review</StatusChip>
+      ) : (
+        <StatusChip tone="information">Ready to approve</StatusChip>
+      )}
+    </>
+  )
+
+  const action =
+    device &&
+    (device.status === 'approved' ? (
+      <IxButton variant="secondary" disabled={busy} onClick={startReopen}>
+        Reopen
+      </IxButton>
+    ) : (
+      <IxButton disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={startApprove}>
+        Approve
+      </IxButton>
+    ))
+
+  const review = selectedField && device && (
+    <FieldReview
+      key={selectedField.name}
+      field={selectedField}
+      photos={device.photos}
+      editable={device.status === 'draft'}
+      busy={confirm.isPending}
+      error={confirm.error}
+      onDecide={(decision) => decide(selectedField, decision)}
+      onDismiss={() => confirm.reset()}
+      onOpenPhoto={setViewing}
+    />
+  )
 
   return (
     <>
-      <IxContentHeader slot="header" headerTitle={title} headerSubtitle={subtitle} hasBackButton onBackButtonClick={back} />
+      <PageHeader
+        title={title}
+        back={`/orders/${orderNo}`}
+        crumbs={crumbs}
+        status={status}
+        subtitle={
+          device &&
+          device.photos.length > 0 && (
+            <>
+              {identity.length > 0 && <span className="identity mono">{identity.join(' · ')}</span>}
+              <span className="progress-line">
+              <span className="progress-line__bar">
+                <span style={{ width: `${fields.length ? (decided / fields.length) * 100 : 0}%` }} />
+              </span>
+              {decided} of {fields.length} fields decided
+              {device.status === 'draft' && blocker && device.fields_needing_review.length === 0 && (
+                <span> · {blocker}</span>
+              )}
+              </span>
+            </>
+          )
+        }
+        actions={action}
+      />
 
-      <div className="page">
+      <div className="page page--device">
         {order.isPending && <IxSpinner />}
         <ErrorBar error={order.error} />
         {data && !device && (
@@ -148,126 +229,78 @@ export default function DevicePage() {
 
         {device && (
           <>
-            <div className="order-summary">
-              {device.status === 'approved' ? (
-                <IxPill variant="success">Approved by {device.approved_by}</IxPill>
-              ) : (
-                <IxPill variant="neutral">Draft</IxPill>
-              )}
-              {waiting > 0 && (
-                <span className="reading-progress" role="status">
-                  <IxSpinner size="xs" /> Reading photos: {read} of {read + waiting} done
-                </span>
-              )}
-              {data?.last_changed_at && (
-                <span className="muted">
-                  Last change to the order: {data.last_changed_by ?? 'unknown'} · {localTime(data.last_changed_at)}
-                </span>
-              )}
-              <DeviceActions
-                device={device}
-                waiting={waiting}
-                busy={approve.isPending || reopen.isPending || confirm.isPending}
-                onApprove={startApprove}
-                onReopen={startReopen}
-              />
-            </div>
-
             <SecondOpinionBar
               device={device}
               asking={askAgain.isPending}
               onAskAgain={() => {
-                changes.forEach((change) => change.reset())
+                resetAll()
                 askAgain.mutate(undefined)
               }}
             />
-
             {refusedLabels.length > 0 && (
               <IxMessageBar type="warning">
                 Not approved: {refusedLabels.join(', ')} {refusedLabels.length === 1 ? 'still needs' : 'still need'} a
-                decision. The first one is open below.
+                decision.
               </IxMessageBar>
             )}
-
             <ChangeError
               error={changeError}
               onReload={() => {
-                changes.forEach((change) => change.reset())
+                resetAll()
                 void order.refetch()
               }}
             />
             {rejected && <ErrorBar error={new Error(rejected)} />}
 
-            {device.status === 'draft' && (
-              <section className="card">
-                <PhotoUpload progress={progress} count={sending} onRejected={setRejected} onUpload={startUpload} />
-              </section>
-            )}
+            <PhotoStrip
+              photos={device.photos}
+              title={title}
+              canAdd={device.status === 'draft'}
+              progress={progress}
+              sending={sending}
+              onUpload={startUpload}
+              onRejected={setRejected}
+              onOpen={setViewing}
+              removing={remove.isPending}
+              onRemove={(photoId) => {
+                resetAll()
+                remove.mutate(photoId)
+              }}
+            />
 
             {device.photos.length > 0 && (
-              <section className="photo-grid" aria-label="Photos">
-                {device.photos.map((photo, photoIndex) => (
-                  <PhotoTile
-                    key={photo.id}
-                    photo={photo}
-                    alt={`Photo ${photoIndex + 1} of ${title}`}
-                    busy={retry.isPending}
-                    onRetry={() => startRetry(photo.id)}
-                  />
-                ))}
-              </section>
-            )}
-
-            {device.photos.length > 0 ? (
               <>
-                {waiting > 0 && (
-                  <p className="muted">Values can still change until every photo is read.</p>
-                )}
-                <div className="review-layout">
-                  <section className="card">
-                    <FieldTable fields={fields} selected={selectedField?.name} onSelect={selectField} />
-                  </section>
-                  <div className="review-column">
-                    {selectedField && (
-                      <FieldReview
-                        key={selectedField.name}
-                        field={selectedField}
-                        photos={device.photos}
-                        editable={device.status === 'draft'}
-                        busy={confirm.isPending}
-                        error={confirm.error}
-                        onDecide={(decision) => decide(selectedField, decision)}
-                        onDismiss={() => confirm.reset()}
-                      />
-                    )}
-                    {/* The review ends where the person is: after the last field, approving is one click away
-                        without scrolling back to the top of the page. */}
-                    {device.status === 'approved' ? (
-                      <section className="card review-done">
-                        <span>Approved by {device.approved_by}.</span>
-                        <IxButton variant="subtle-primary" disabled={reopen.isPending} onClick={startReopen}>
-                          Reopen
-                        </IxButton>
-                      </section>
-                    ) : (
-                      readyToApprove && (
-                        <section className="card review-done">
-                          <span>All fields are decided.</span>
-                          <IxButton disabled={approve.isPending || confirm.isPending} onClick={startApprove}>
-                            Approve device
-                          </IxButton>
-                        </section>
-                      )
-                    )}
-                  </div>
+                {waiting > 0 && <p className="muted small">Values can still change until every photo is read.</p>}
+                <div className={wide ? 'review-layout' : undefined}>
+                  <FieldList
+                    fields={fields}
+                    selected={selectedField?.name}
+                    onSelect={selectField}
+                    inlineReview={wide ? undefined : <div className="field-list__review">{review}</div>}
+                  />
+                  {wide && <div className="review-column">{review}</div>}
                 </div>
+
               </>
-            ) : (
-              <IxEmptyState header="No photos yet" description="Upload photos of the labels; the fields are read from them." />
             )}
           </>
         )}
       </div>
+
+      {device && viewing !== null && (
+        <PhotoViewer
+          photos={device.photos}
+          index={viewing}
+          busy={retry.isPending}
+          editable={device.status === 'draft'}
+          onIndex={setViewing}
+          onClose={() => setViewing(null)}
+          onRetry={(photoId) => {
+            resetAll()
+            retry.mutate(photoId)
+          }}
+        />
+      )}
     </>
   )
 }

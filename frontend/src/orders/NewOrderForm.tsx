@@ -23,7 +23,7 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
   }
 
   return (
-    <form className="card new-order" onSubmit={submit}>
+    <form className="inline-form new-order" onSubmit={submit}>
       <div className="new-order__fields">
         <IxInput
           label="Order number"
@@ -39,7 +39,7 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
         <IxInput label="Cubicle type" value={cubicleType} onValueChange={(event) => setCubicleType(event.detail)} />
       </div>
       <ErrorBar error={createOrder.error} />
-      <div className="new-order__actions">
+      <div className="inline-form__actions">
         <IxButton variant="subtle-primary" type="button" onClick={() => onDone(null)}>
           Cancel
         </IxButton>

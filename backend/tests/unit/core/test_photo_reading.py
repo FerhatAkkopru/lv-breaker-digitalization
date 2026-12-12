@@ -10,13 +10,14 @@ from app.core.domain.errors import (
     ConcurrentModification,
     DeviceAlreadyApproved,
     InvalidPhoto,
+    PhotoBeingRead,
     PhotoNotFailed,
     PhotoNotPending,
     PhotosStillBeingRead,
 )
 from app.core.domain.fields import FieldStatus, Source
 from app.core.ports.ocr_reader import DetectedField
-from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
+from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder
 from app.core.use_cases.read_photo import READER, FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField
@@ -368,3 +369,63 @@ def test_the_domain_refuses_to_finish_a_photo_that_is_not_waiting(orders, storag
     device.finish_reading(front_id)
     with pytest.raises(PhotoNotPending):
         device.finish_reading(front_id)
+
+
+# --- removing a photo -------------------------------------------------------
+
+
+def test_removing_a_photo_deletes_it_with_its_file_and_its_readings(orders, storage):
+    device_id, (front_id, side_id) = upload(orders, storage)
+    reader = ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR))
+    reader.execute(ORDER_NO, device_id, front_id)
+    reader.execute(ORDER_NO, device_id, side_id)
+    front_file = device_of(orders, device_id).photo(front_id).stored_name
+
+    RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali")
+
+    device = device_of(orders, device_id)
+    assert [photo.id for photo in device.photos] == [side_id]
+    assert front_file not in storage.files
+    assert device.fields["id_no"].readings == []  # read only from the front photo
+    assert device.fields["id_no"].status is FieldStatus.NEEDS_REVIEW
+    assert device.fields["mlfb"].status is FieldStatus.READY  # read from the side photo, untouched
+    assert orders.get(ORDER_NO).last_changed_by == "ali"
+
+
+def test_a_photo_still_waiting_to_be_read_cannot_be_removed(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    with pytest.raises(PhotoBeingRead):
+        RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali")
+    assert len(device_of(orders, device_id).photos) == 2
+    assert len(storage.files) == 2
+
+
+def test_a_photo_of_an_approved_device_cannot_be_removed(orders, storage):
+    device_id, (front_id, side_id) = upload(orders, storage)
+    reader = ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR))
+    reader.execute(ORDER_NO, device_id, front_id)
+    reader.execute(ORDER_NO, device_id, side_id)
+    ApproveDevice(orders).execute(ORDER_NO, device_id, "ali")
+
+    with pytest.raises(DeviceAlreadyApproved):
+        RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali")
+
+
+def test_a_failed_photo_can_be_removed(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, front_id, "crashed")
+
+    RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali")
+
+    assert front_id not in [photo.id for photo in device_of(orders, device_id).photos]
+    assert len(storage.files) == 1
+
+
+def test_removing_a_photo_from_an_outdated_screen_is_refused(orders, storage):
+    device_id, (front_id, _) = upload(orders, storage)
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, front_id, "crashed")
+    stale = orders.get(ORDER_NO).version - 1
+
+    with pytest.raises(ConcurrentModification):
+        RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front_id, user="ali", expected_version=stale)
+    assert len(storage.files) == 2
