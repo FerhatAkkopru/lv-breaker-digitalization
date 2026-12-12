@@ -61,8 +61,8 @@ Schema changes are Alembic migrations, and every migration can be undone (checke
 corrected it to 1250 A. A change without `If-Match` is refused with `428`. Each order also records who
 changed it last.
 
-**Reading in the background:** reading a photo takes seconds (about 6–8 s on an Apple Silicon Mac, much
-longer under x86 emulation), so the upload does not wait for it. The API checks, cleans and stores the photos,
+**Reading in the background:** reading a photo takes seconds (measured on an Apple Silicon Mac: 4.7–8.7 s per photo, five photos in 35 s
+with one worker; much longer under x86 emulation), so the upload does not wait for it. The API checks, cleans and stores the photos,
 marks them as waiting and answers at once (`202 Accepted`). A separate reading worker takes waiting photos
 from a queue one by one, reads them and saves the readings. The queue is a PostgreSQL table read with
 `SELECT ... FOR UPDATE SKIP LOCKED`, so no extra infrastructure is needed and two workers never take the same
@@ -87,6 +87,16 @@ brand theme is a matter of one CSS file and one attribute). The browser talks to
 development Vite passes `/api` on to the backend, so the backend needs no CORS. The API types are generated
 from the backend's OpenAPI schema, so a renamed field breaks the build, not the screen. Server data lives in
 TanStack Query's cache; every change sends the ETag of the version on screen.
+
+**Review screen:** the device page lists the fields on the left and opens the chosen one on the right (the
+choice is kept in the address, `?field=id_no`). Readings with the same source and value become one card that
+says how many photos agree, so a disagreement shows at a glance; each card shows the regions of the photos the
+value was read from, cut out by the backend. A person takes a reading as it is, corrects it, types a value,
+or confirms an optional field as not on the label. The format rule stays in the backend: when it refuses a
+value, the screen asks whether to keep it anyway instead of showing an error. After each decision the next
+field that needs review opens, and once none is left the device can be approved from the same place. Why a
+field needs review, and why a device cannot be approved yet, is said on screen; the backend checks the same
+rules again.
 
 **Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
 and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs

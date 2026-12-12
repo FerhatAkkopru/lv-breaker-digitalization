@@ -5,6 +5,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-11
+
+### Added
+- Review screen: choose a field next to the field table and see every reading as a card, grouped by source and
+  value, with how many photos agree, the confidence and the regions of the photos it was read from
+- Decide a field: take a reading as it is, edit it, type a value, or confirm an optional field as not on the label
+- A value with an unexpected format is not an error on screen: the person is asked whether to keep it anyway
+- After a decision the next field that needs review opens by itself
+- Approve and reopen a device, from the top of the page and below the review once every field is decided;
+  the screen says why a device cannot be approved yet, and names the open fields if the backend refuses
+- The chosen field is kept in the address, so a reload or a shared link opens the same field
+
+### Changed
+- The field table shows field, value and status; confidence and readings moved to the cards
+- README gives the measured reading times (4.7–8.7 s per photo, five photos in 35 s with one worker)
+
 ## [0.5.0] - 2026-12-10
 
 ### Added
