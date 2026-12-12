@@ -23,6 +23,7 @@ from app.core.domain.errors import (
     PanelMarkedEmpty,
     PanelNotFound,
     PhotoNotFailed,
+    PhotoBeingRead,
     PhotoNotPending,
     PhotosStillBeingRead,
     UnknownField,
@@ -113,6 +114,24 @@ class Device:
             raise PhotoNotFailed(photo_id)
         photo.status = PhotoStatus.PENDING
         photo.error = None
+
+    def remove_photo(self, photo_id: UUID, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> Photo:
+        """Take a photo away, e.g. one of another device or a blurred one, with everything read from it.
+
+        Every field forgets that photo's OCR and LLM readings and is decided again from the rest; values a
+        person confirmed stay. A photo still waiting to be read is refused: the worker may be reading it.
+        Returns the removed photo, so its file can be deleted too.
+        """
+        self._ensure_draft()
+        photo = self.photo(photo_id)
+        if photo.status is PhotoStatus.PENDING:
+            raise PhotoBeingRead(photo_id)
+        self.photos.remove(photo)
+        for f in self.fields.values():
+            f.drop_readings_from(photo_id, threshold=threshold)
+        if not self.photos:
+            self.second_opinion_error = None  # nothing left to ask about
+        return photo
 
     def add_reading(
         self, field_name: str, reading: Reading, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD

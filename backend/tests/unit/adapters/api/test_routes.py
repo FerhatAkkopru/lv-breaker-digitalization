@@ -18,7 +18,7 @@ from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.domain.device_types import DeviceType
 from app.core.ports.ocr_reader import DetectedField
-from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
+from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
@@ -80,6 +80,7 @@ def client(tmp_path) -> Client:
         add_device=AddDevice(orders),
         add_device_photos=AddDevicePhotos(orders, photos),
         retry_photo_reading=RetryPhotoReading(orders),
+        remove_photo=RemovePhoto(orders, photos),
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
@@ -285,6 +286,28 @@ def test_a_photo_the_reader_gave_up_on_can_be_tried_again(client):
     assert device_of(retried.json())["photos"][0]["status"] == "pending"
     again = client.post(url, headers=as_ali(retried.headers["ETag"]))
     assert (again.status_code, again.json()["error"]) == (409, "photo_not_failed")
+
+
+def test_a_photo_can_be_removed_once_it_is_read(client):
+    device_id, etag = order_with_device(client)
+    uploaded = upload(client, device_id, etag, jpeg())
+    photo_id = device_of(uploaded.json())["photos"][0]["id"]
+    url = f"/api/orders/{ORDER}/devices/{device_id}/photos/{photo_id}"
+
+    waiting = client.delete(url, headers=as_ali(uploaded.headers["ETag"]))
+    assert (waiting.status_code, waiting.json()["error"]) == (409, "photo_being_read")
+
+    client.read_waiting()
+    current = client.get(f"/api/orders/{ORDER}", headers=ALI)
+    id_no = next(f for f in device_of(current.json())["fields"] if f["name"] == "id_no")
+    assert id_no["readings"] != []  # read from this photo
+    removed = client.delete(url, headers=as_ali(current.headers["ETag"]))
+
+    assert removed.status_code == 200
+    device = device_of(removed.json())
+    assert device["photos"] == []
+    assert all(field["readings"] == [] for field in device["fields"])
+    assert client.delete(url, headers=ALI).status_code == 428  # without If-Match
 
 
 def test_device_is_approved_only_after_the_open_field_is_confirmed(client):

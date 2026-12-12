@@ -161,3 +161,50 @@ def test_machine_readings_do_not_override_a_confirmed_value():
     field.add_reading(ocr(OTHER_VALID_ID))
     assert field.status is FieldStatus.CONFIRMED
     assert field.value == VALID_ID
+
+
+# --- a removed photo --------------------------------------------------------
+
+
+def test_removing_a_photo_decides_again_from_the_readings_left():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_A))
+    field.add_reading(ocr(OTHER_VALID_ID, photo=PHOTO_B))  # a photo of another device
+    assert field.status is FieldStatus.NEEDS_REVIEW
+
+    field.drop_readings_from(PHOTO_B)
+
+    assert [r.value for r in field.readings] == [VALID_ID]
+    assert (field.value, field.status) == (VALID_ID, FieldStatus.READY)
+
+
+def test_removing_a_photo_drops_its_llm_reading_too():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_A))
+    field.add_reading(llm(VALID_ID, photo=PHOTO_A))
+    assert field.status is FieldStatus.READY  # OCR and LLM agree
+
+    field.drop_readings_from(PHOTO_A)
+
+    assert field.readings == []
+    assert (field.value, field.status) == (None, FieldStatus.NEEDS_REVIEW)
+
+
+def test_removing_a_photo_keeps_a_value_a_person_confirmed():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_A))
+    field.confirm(VALID_ID, "ali")
+
+    field.drop_readings_from(PHOTO_A)
+
+    assert field.readings == []
+    assert (field.value, field.status, field.confirmed_by) == (VALID_ID, FieldStatus.CONFIRMED, "ali")
+
+
+def test_removing_a_photo_without_readings_changes_nothing():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_A))
+
+    field.drop_readings_from(PHOTO_B)
+
+    assert (len(field.readings), field.status) == (1, FieldStatus.NEEDS_REVIEW)

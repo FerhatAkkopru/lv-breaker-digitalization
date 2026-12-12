@@ -73,6 +73,23 @@ class Field:
         if self.status is not FieldStatus.CONFIRMED:
             self._decide(threshold)
 
+    def drop_readings_from(self, photo_id: UUID, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
+        """Forget what was read from a removed photo, by OCR and by the LLM, and decide again without it.
+
+        A value a person confirmed stays: it was their decision, not a reading of that photo.
+        """
+        kept = [r for r in self.readings if r.photo_id != photo_id]
+        if len(kept) == len(self.readings):
+            return
+        self.readings = kept
+        if self.status is FieldStatus.CONFIRMED:
+            return
+        if kept:
+            self._decide(threshold)
+        else:
+            self.value = None
+            self.status = FieldStatus.NEEDS_REVIEW
+
     def confirm(self, value: str | None, user: str, *, accept_invalid_format: bool = False) -> None:
         value = (value or "").strip() or None
         valid = value is not None and self.spec.validate(value)
