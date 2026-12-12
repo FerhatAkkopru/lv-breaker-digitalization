@@ -21,7 +21,7 @@ from app.core.ports.photo_storage import PhotoStorage
 from app.core.ports.vision_reader import VisionReader
 from app.core.use_cases.as_reader import MAX_ERROR_LENGTH, READER, change_as_reader  # noqa: F401 - READER is used by callers
 from app.core.use_cases.common import get_order
-from app.core.use_cases.second_opinion import AskSecondOpinion
+from app.core.use_cases.second_opinion import AskSecondOpinion, fields_to_ask
 
 class ReadPhoto:
     def __init__(
@@ -56,6 +56,11 @@ class ReadPhoto:
             for found in detected:
                 device.add_reading(found.name, self._ocr_reading(found, photo_id), threshold=self._threshold)
             device.finish_reading(photo_id)
+            # The last photo: if the LLM will be asked, say so in the same save, so the screen keeps
+            # looking until the answers arrive.
+            device.second_opinion_pending = bool(
+                self._second_opinion and not device.photos_being_read and fields_to_ask(device)
+            )
             return True
 
         if not change_as_reader(self._orders, order_no, apply):

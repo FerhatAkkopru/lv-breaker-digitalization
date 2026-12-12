@@ -95,3 +95,56 @@ def test_the_worker_skips_a_device_whose_photos_are_still_being_read(orders, sto
     vision = FakeVisionReader()
     assert AskSecondOpinion(orders, storage, vision).execute(ORDER_NO, device_id) is None
     assert vision.calls == []
+
+
+def test_the_last_photo_says_the_llm_is_being_asked_and_the_answers_end_the_wait(orders, storage):
+    seen_while_asking = []
+
+    class Watching(FakeVisionReader):
+        def read_field(self, image, field):
+            seen_while_asking.append(device_of(orders, device_id).second_opinion_pending)
+            return super().read_field(image, field)
+
+    device_id, photo_ids = upload(orders, storage)
+    reader = ReadPhoto(orders, storage, FakeOcrReader(TWO_WEAK), Watching())
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+    assert seen_while_asking and all(seen_while_asking)  # saved with the last photo, before the first question
+    assert device_of(orders, device_id).second_opinion_pending is False
+
+
+def test_nothing_to_ask_means_nothing_to_wait_for(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+    reader = ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR), FakeVisionReader())
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+    assert device_of(orders, device_id).second_opinion_pending is False
+
+
+def test_a_failed_second_opinion_also_ends_the_wait(orders, storage):
+    device_id = read_all(orders, storage, FakeVisionReader(unavailable="the LLM cannot be reached"))
+    device = device_of(orders, device_id)
+    assert device.second_opinion_pending is False
+    assert device.second_opinion_error == "the LLM cannot be reached"
+
+
+def test_approving_while_the_llm_is_asked_ends_the_wait_and_keeps_the_decision(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+
+    class ApprovedMeanwhile(FakeVisionReader):
+        def read_field(self, image, field):
+            if device_of(orders, device_id).approved_by is None:  # Ali approves during the first question
+                for name in device_of(orders, device_id).fields_needing_review:
+                    ConfirmField(orders).execute(ORDER_NO, device_id, name, VALUES[name], "ali")
+                ApproveDevice(orders).execute(ORDER_NO, device_id, "ali")
+            return "anything"
+
+    reader = ReadPhoto(orders, storage, FakeOcrReader(TWO_WEAK), ApprovedMeanwhile())
+    for photo_id in photo_ids:
+        reader.execute(ORDER_NO, device_id, photo_id)
+
+    device = device_of(orders, device_id)
+    assert device.approved_by == "ali"
+    assert device.second_opinion_pending is False
+    assert not any(f.has_reading_from(Source.LLM) for f in device.fields.values())

@@ -31,6 +31,7 @@ def full_order() -> Order:
     first.add_reading("in_rating", Reading("1000A", Source.LLM, photo.id))
     first.confirm_field("yellow_label", "-QA1/-AB1", "tester", accept_invalid_format=True)
     first.second_opinion_error = "the LLM is busy, try again later"
+    first.second_opinion_pending = True
 
     second = Device(DeviceType.CIRCUIT_BREAKER)
     for name, value in {

@@ -100,6 +100,7 @@ class DeviceResponse(BaseModel):
     status: Literal["draft", "approved"]
     approved_by: str | None
     second_opinion_error: str | None  # why the LLM's second opinion could not be had; the person can ask again
+    second_opinion_pending: bool  # the LLM is being asked right now; its answers are on the way
     fields_needing_review: list[str]
     photos: list[PhotoResponse]
     fields: list[FieldResponse]
@@ -182,6 +183,7 @@ def device_response(device: Device) -> DeviceResponse:
         status=device.status.value,
         approved_by=device.approved_by,
         second_opinion_error=device.second_opinion_error,
+        second_opinion_pending=device.second_opinion_pending,
         fields_needing_review=device.fields_needing_review,
         photos=[
             PhotoResponse(id=photo.id, url=photo_url(photo.stored_name), status=photo.status.value, error=photo.error)

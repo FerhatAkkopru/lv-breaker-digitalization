@@ -80,6 +80,7 @@ class SqlOrderRepository:
                 status=DeviceStatus(d.status),
                 approved_by=d.approved_by,
                 second_opinion_error=d.second_opinion_error,
+                second_opinion_pending=d.second_opinion_pending,
             )
             for f in fields_by_device.get(d.id, []):
                 if f.name in device.fields:  # a field removed from the device type is skipped
@@ -181,6 +182,7 @@ class SqlOrderRepository:
                         status=device.status.value,
                         approved_by=device.approved_by,
                         second_opinion_error=device.second_opinion_error,
+                        second_opinion_pending=device.second_opinion_pending,
                     )
                 )
                 if device.photos:

@@ -64,6 +64,7 @@ devices = Table(
     Column("status", String(20), nullable=False),
     Column("approved_by", String(100)),
     Column("second_opinion_error", String(200)),  # why the LLM could not be asked, for the screen
+    Column("second_opinion_pending", Boolean, nullable=False, server_default=text("false")),  # being asked now
 )
 
 photos = Table(
