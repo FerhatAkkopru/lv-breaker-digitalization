@@ -4,6 +4,7 @@ Real photo storage in a temporary folder, in-memory orders, and an OCR stand-in 
 fixed values, so no model and no database are needed. All values are made up.
 """
 
+from dataclasses import replace
 from io import BytesIO
 from uuid import UUID
 
@@ -22,7 +23,8 @@ from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, M
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.view_orders import GetOrder, ListOrders
-from tests.unit.core.fakes import InMemoryOrderRepository
+from app.core.use_cases.second_opinion import AskSecondOpinion
+from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 
 ORDER = "1234567890"
 ALI = {"Authorization": "Demo ali"}
@@ -320,3 +322,51 @@ def test_value_with_the_wrong_format_needs_explicit_acceptance(client):
     accepted = client.put(url, json={"value": "OE/1", "accept_invalid_format": True}, headers=as_ali(etag))
     field = next(f for f in device_of(accepted.json())["fields"] if f["name"] == "id_no")
     assert (field["status"], field["format_override"], field["valid_format"]) == ("confirmed", True, False)
+
+
+# --- second opinion -----------------------------------------------------------------
+
+
+def read_device(client) -> tuple[str, str]:
+    """A breaker with one photo read by the OCR stand-in (ID needs review); returns (device id, ETag)."""
+    device_id, etag = order_with_device(client)
+    upload(client, device_id, etag, jpeg())
+    client.read_waiting()
+    return device_id, client.get(f"/api/orders/{ORDER}", headers=ALI).headers["ETag"]
+
+
+def test_asking_again_without_an_llm_says_so(client):
+    device_id, etag = read_device(client)
+    answer = client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=as_ali(etag))
+    assert answer.status_code == 409
+    assert answer.json()["error"] == "second_opinion_off"
+
+
+def test_asking_again_shows_the_answer_or_why_there_is_none(client):
+    vision = FakeVisionReader(unavailable="the LLM cannot be reached")
+    client.app.state.services = replace(
+        client.app.state.services, ask_second_opinion=AskSecondOpinion(client.orders, client.photos, vision)
+    )
+
+    device_id, etag = read_device(client)
+    first = client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=as_ali(etag))
+    assert first.status_code == 200
+    assert device_of(first.json())["second_opinion_error"] == "the LLM cannot be reached"
+
+    vision.unavailable = None
+    vision._answers = {}  # the LLM answers but cannot read it: no error, no reading
+    second = client.post(
+        f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=as_ali(first.headers["ETag"])
+    )
+    assert device_of(second.json())["second_opinion_error"] is None
+
+
+def test_asking_again_from_an_outdated_screen_is_refused(client):
+    client.app.state.services = replace(
+        client.app.state.services, ask_second_opinion=AskSecondOpinion(client.orders, client.photos, FakeVisionReader())
+    )
+    device_id, etag = read_device(client)
+    stale = '"0"'
+    answer = client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=as_ali(stale))
+    assert answer.status_code == 412
+    assert client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=ALI).status_code == 428

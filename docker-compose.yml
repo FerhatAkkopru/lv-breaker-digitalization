@@ -22,6 +22,14 @@ x-backend-image: &backend-image
 # On a Linux server the folder must be writable by the container user (uid 10001).
 x-photos: &photos ./data/photos:/data/photos
 
+# The vision LLM for second opinions: the worker asks after reading a device, the API when a person
+# asks again. Empty LLM_MODEL turns it off. A local Ollama on the Mac is reached as host.docker.internal.
+x-llm: &llm
+  LLM_MODEL: ${LLM_MODEL:-}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+
 services:
   db:
     image: postgres:18
@@ -57,6 +65,7 @@ services:
   backend:
     <<: *backend-image
     environment:
+      <<: *llm
       DATABASE_URL: *database-url
       DEMO_USERS: ${DEMO_USERS:-ali,ayse}
       # Empty means "use the default in app/settings.py".
@@ -74,11 +83,12 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Reads queued photos one at a time (OCR, later the LLM). Scale with --scale worker=N.
+  # Reads queued photos one at a time (OCR, then the LLM's second opinion). Scale with --scale worker=N.
   worker:
     <<: *backend-image
     command: ["python", "-m", "app.worker"]
     environment:
+      <<: *llm
       DATABASE_URL: *database-url
       OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-}
       OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}

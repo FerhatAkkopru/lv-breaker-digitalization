@@ -10,6 +10,7 @@ from app.core.domain.errors import ConcurrentModification
 from app.core.ports.ocr_reader import DetectedField
 from app.core.ports.order_repository import OrderSummary
 from app.core.ports.reading_queue import ReadingJob
+from app.core.ports.vision_reader import VisionUnavailable
 
 
 class InMemoryOrderRepository:
@@ -87,12 +88,17 @@ class FakeOcrReader:
 class FakeVisionReader:
     """Returns the answers prepared per (image, field name) and records every call."""
 
-    def __init__(self, answers: dict[tuple[bytes, str], str | None] | None = None) -> None:
+    def __init__(
+        self, answers: dict[tuple[bytes, str], str | None] | None = None, unavailable: str | None = None
+    ) -> None:
         self._answers = answers or {}
+        self.unavailable = unavailable  # set: every call fails with this reason, like a model that is down
         self.calls: list[tuple[bytes, str]] = []
 
     def read_field(self, image: bytes, field: FieldSpec) -> str | None:
         self.calls.append((image, field.name))
+        if self.unavailable:
+            raise VisionUnavailable(self.unavailable)
         return self._answers.get((image, field.name))
 
 

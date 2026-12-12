@@ -182,6 +182,13 @@ export function createApi(user: string) {
     approveDevice: (orderNo: string, etag: string, deviceId: string) =>
       request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/approve`, { ifMatch: etag }),
 
+    /**
+     * Asks the LLM again about the fields that need review, e.g. after it was busy or unreachable.
+     * Takes as long as the LLM needs; the answers, or why there are none, are in the returned order.
+     */
+    askSecondOpinion: (orderNo: string, etag: string, deviceId: string) =>
+      request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/second-opinion`, { ifMatch: etag }),
+
     /** Back to draft, so its fields and photos can be changed again. */
     reopenDevice: (orderNo: string, etag: string, deviceId: string) =>
       request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/reopen`, { ifMatch: etag }),

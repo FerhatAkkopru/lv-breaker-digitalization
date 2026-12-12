@@ -11,6 +11,7 @@ from app.core.ports.photo_storage import PhotoStorage
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.device_photos import AddDevicePhotos, RetryPhotoReading
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetOrder, ListOrders
 
 
@@ -29,5 +30,6 @@ class Services:
     confirm_field: ConfirmField
     approve_device: ApproveDevice
     reopen_device: ReopenDevice
+    ask_second_opinion: AskSecondOpinion | None = None  # None: no LLM configured (LLM_MODEL is empty)
     photos_per_upload: int = 5
     photo_max_bytes: int = 40 * 1024 * 1024

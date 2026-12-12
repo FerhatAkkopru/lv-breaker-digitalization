@@ -193,12 +193,3 @@ def test_llm_reading_on_a_crop_points_to_the_same_region(orders, storage):
 
     llm_reading = next(r for r in device.fields["id_no"].readings if r.source is Source.LLM)
     assert llm_reading.box == ID_BOX
-
-
-def test_llm_reading_on_the_whole_photo_has_no_region(orders, storage):
-    ocr = {FRONT: [detected("id_no"), detected("yellow_label")], SIDE: [detected("mlfb"), detected("mlfb_options")]}
-    vision = FakeVisionReader({(FRONT, "in_rating"): VALUES["in_rating"]})
-
-    _, device = read(orders, storage, ocr, vision)
-
-    assert device.fields["in_rating"].readings[0].box is None

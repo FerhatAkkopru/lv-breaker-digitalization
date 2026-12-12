@@ -27,19 +27,26 @@ export function photosBeingRead(order: Order | undefined): number {
     .filter((photo) => photo.status === 'pending').length
 }
 
+/** Something the reading worker is still doing for this order: photos to read or an LLM to ask. */
+export function workerBusy(order: Order | undefined): boolean {
+  if (!order) return false
+  const devices = order.panels.flatMap((panel) => panel.devices)
+  return photosBeingRead(order) > 0 || devices.some((device) => device.second_opinion_pending)
+}
+
 const READING_POLL_MS = 2000
 
 /**
  * One order with the ETag of exactly the version on screen.
- * While photos are being read the order is asked for again every 2 s, so readings appear as the
- * worker saves them; when nothing is waiting any more, the polling stops by itself.
+ * While the worker is busy with it (photos being read, the LLM being asked) the order is asked for
+ * again every 2 s, so readings appear as the worker saves them; then the polling stops by itself.
  */
 export function useOrder(orderNo: string) {
   const api = useApi()
   return useQuery({
     queryKey: orderKeys.detail(orderNo),
     queryFn: () => api.getOrder(orderNo),
-    refetchInterval: (query) => (photosBeingRead(query.state.data?.data) > 0 ? READING_POLL_MS : false),
+    refetchInterval: (query) => (workerBusy(query.state.data?.data) ? READING_POLL_MS : false),
   })
 }
 

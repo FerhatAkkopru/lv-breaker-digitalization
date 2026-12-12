@@ -19,7 +19,8 @@ def repository(engine):
 
 
 def full_order() -> Order:
-    """Two panels with devices, one empty panel, readings, a confirmed field and an approved device."""
+    """Two panels with devices, one empty panel, readings, a confirmed field, a missing second opinion
+    and an approved device."""
     order = Order(ORDER_NO, customer="Test customer", cubicle_type="Test type")
 
     first = Device(DeviceType.CIRCUIT_BREAKER)
@@ -29,6 +30,8 @@ def full_order() -> Order:
     first.add_reading("in_rating", Reading("1000A", Source.OCR, photo.id, 0.80, True))
     first.add_reading("in_rating", Reading("1000A", Source.LLM, photo.id))
     first.confirm_field("yellow_label", "-QA1/-AB1", "tester", accept_invalid_format=True)
+    first.second_opinion_error = "the LLM is busy, try again later"
+    first.second_opinion_pending = True
 
     second = Device(DeviceType.CIRCUIT_BREAKER)
     for name, value in {

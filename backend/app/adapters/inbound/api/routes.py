@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFi
 
 from app.adapters.inbound.api import schemas
 from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, etag
+from app.adapters.inbound.api.errors import ApiError
 from app.adapters.inbound.api.images import crop_jpeg
 from app.adapters.inbound.api.services import Services
 from app.core.domain.entities import Order
@@ -201,6 +202,21 @@ def reopen_device(
     order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
 ) -> schemas.OrderResponse:
     services.reopen_device.execute(order_no, device_id, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.post("/orders/{order_no}/devices/{device_id}/second-opinion", tags=["review"])
+def ask_second_opinion(
+    order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    """Ask the LLM again about the fields that need review, e.g. after it was busy or unreachable.
+
+    Takes as long as the LLM needs (seconds per field). The answers, or why there are none, are in the
+    device of the returned order (second_opinion_error).
+    """
+    if services.ask_second_opinion is None:
+        raise ApiError(409, "second_opinion_off", "no LLM is configured for second opinions")
+    services.ask_second_opinion.execute(order_no, device_id, by_person=True, expected_version=version)
     return _current(services, response, order_no)
 
 

@@ -26,8 +26,8 @@ The OCR engine, the LLM provider and the login method are the parts most likely 
 so each of them sits behind an interface. `app/main.py` is the only place that picks the real
 implementations and wires them together.
 
-**Reading approach:** OCR first. If a field has low confidence or the wrong format,
-a vision LLM gives a second opinion on that field only. Nothing is saved without the user's approval.
+**Reading approach:** OCR first. If a field still needs review after the device's last photo, a vision LLM
+gives a second opinion on that field only. Nothing is approved without a person.
 
 **When a field is trusted:** a field is marked *ready* only if one OCR reading has the right format,
 a confidence of at least 0.95 and needed no character fixes, or if OCR and the LLM read the same value.
@@ -69,7 +69,20 @@ from a queue one by one, reads them and saves the readings. The queue is a Postg
 photo; more workers can run side by side. A photo held by a worker that stopped answering is given to another
 one after a lease; a photo that fails three times is marked as failed with the reason, and a person can try
 again. While photos are being read, the device cannot be approved, and the screen asks for the order every
-two seconds until every photo is read.
+two seconds until every photo is read and the LLM has answered.
+
+**Second opinion:** the LLM sits behind a `VisionReader` port; the adapter uses Pydantic AI, so the model is a
+setting (`LLM_MODEL=ollama:qwen3-vl:4b-instruct`, `openrouter:...`, `anthropic:...`) and the code stays the same.
+Development runs a local model with Ollama, so no photo leaves the machine and there is no quota; a field takes
+about 6 s on an Apple Silicon Mac. Only the region OCR read a field from is sent (the crop of the most confident
+reading), never a whole photo; a field OCR did not find at all goes to a person without a second opinion. The
+model reads with no tools, no reasoning, temperature 0 and a time limit, and must answer `{"value": ...}`; text
+on the label is treated as data, and the answer goes through the same format rules as an OCR reading. The worker
+asks after the OCR readings are saved, outside any save, so a slow answer never holds the order and nobody's
+change makes it ask twice. While it asks, the device is marked so the screen keeps polling; if the LLM is busy,
+unreachable or too slow, the reason is stored on the device, shown on screen, and a person can ask again. Free
+cloud models were tried first: reasoning models ran out of tokens before answering, then providers answered
+`429`; both cases ended as a missing second opinion, never as a failed reading.
 
 **Photos:** An upload is accepted only if Pillow can open it as a JPEG or PNG within the size and
 pixel limits; the file name and declared type are ignored. Large photos are scaled down to 4000 px
@@ -122,11 +135,12 @@ confirm it with a warning.
 │   ├── app/core/
 │   │   ├── domain/    # order, panel, device, photo and field status rules, format rules
 │   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, reading queue, sign-in
-│   │   └── use_cases/ # orders, uploading photos, reading one photo, review and approval, lists
+│   │   └── use_cases/ # orders, uploading photos, reading one photo, second opinion, review and approval, lists
 │   ├── app/adapters/inbound/api/           # FastAPI routes, request/response schemas, error mapping
 │   ├── app/adapters/outbound/persistence/  # PostgreSQL tables, order repository and reading queue
 │   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
 │   ├── app/adapters/outbound/ocr/          # PaddleOCR, field extraction rules, crops for the LLM
+│   ├── app/adapters/outbound/llm/          # vision LLM through Pydantic AI (Ollama, OpenRouter, ...)
 │   ├── app/adapters/outbound/auth/         # demo sign-in
 │   ├── app/settings.py # every setting, read from the environment
 │   ├── app/main.py     # composition root: builds the API and the reading worker
@@ -195,6 +209,16 @@ make dev-ui        # the screens on http://localhost:5173
 
 After a change to the API, `cd frontend && npm run api:types` regenerates the screen's API types.
 
+For the LLM's second opinion with a local model (optional; empty `LLM_MODEL` turns it off):
+
+```bash
+brew install ollama && brew services start ollama
+ollama pull qwen3-vl:4b-instruct          # 3.3 GB
+# in .env: LLM_MODEL=ollama:qwen3-vl:4b-instruct, OLLAMA_BASE_URL=http://localhost:11434/v1
+```
+
+In Docker the API and the worker reach the Mac's Ollama as `host.docker.internal`.
+
 ### Settings
 
 All settings are environment variables, read in `backend/app/settings.py`.
@@ -214,6 +238,10 @@ All settings are environment variables, read in `backend/app/settings.py`.
 | `READING_IDLE_SECONDS` | `1` | How often an idle worker looks at the queue |
 | `READING_LEASE_MINUTES` | `10` | A photo held longer by a silent worker is given to another one |
 | `READING_MAX_ATTEMPTS` | `3` | Tries before a photo is marked as failed |
+| `LLM_MODEL` | empty (off) | Pydantic AI model for second opinions, e.g. `ollama:qwen3-vl:4b-instruct` |
+| `LLM_TIMEOUT_SECONDS` | `20` | Longest wait for one answer (60 suits a local model that loads on first use) |
+| `OLLAMA_BASE_URL` | empty | Ollama's OpenAI-compatible address, e.g. `http://localhost:11434/v1` |
+| `OPENROUTER_API_KEY` | empty | Only for `openrouter:` models; read by the provider, never kept in the settings or logged |
 
 ## API
 
@@ -233,6 +261,7 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | POST | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry` | Queue a photo the reader gave up on again |
 | PUT | `/api/orders/{order_no}/devices/{device_id}/fields/{field_name}` | Confirm or correct a field |
 | POST | `/api/orders/{order_no}/devices/{device_id}/approve` / `reopen` | Approve a device / reopen it |
+| POST | `/api/orders/{order_no}/devices/{device_id}/second-opinion` | Ask the LLM again, e.g. after it was unreachable (`409 second_opinion_off` without an LLM) |
 | GET | `/api/photos/{name}` and `/api/photos/{name}/crop` | A stored photo / the region a value was read from |
 
 Errors share one shape (`error` code, `message`, optional `details`); unexpected errors never show internals.
