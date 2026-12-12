@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
+### Added
+- Remove a panel (`DELETE .../panels/{number}`) or a breaker (`DELETE .../devices/{device_id}`) with its photos,
+  their files and readings, after one more question on screen; a panel goes with all its breakers or not at all
+- Refused while a breaker is approved (`409 device_approved`, reopen it first) or still being read or asked
+  about (`409 device_busy`); the screen says why before the button is pressed
+
 ## [0.9.0] - 2026-12-13
 
 ### Added
