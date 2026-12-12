@@ -131,6 +131,19 @@ confirmed stays: it was their decision, not a reading. A photo still being read 
 readings would come back), and neither can a photo of an approved device. The record is saved before the file
 is deleted, so a failure can leave a file without a record, never a record without its file.
 
+**Customer report:** the order's list is made in the customer's own format (the "PL" sheet): a header with
+order, customer, cubicle type and who checked it, then pages of seven panel blocks. A block is one breaker:
+the yellow label on two lines without its dashes (`-QA1 / -MCB01` → `QA1`, `MCB01`), the rated current, the
+ID number, the MLFB and the option codes after `Z `. A panel marked as having no devices carries the
+customer's own sentence; a panel with two breakers gets two blocks. The ID cell is green when a person
+confirmed it, white when it was only read reliably. "Controlled by" names the people who approved devices.
+Every rule of this lives in one place in the core (`domain/report.py`); the Excel and the PDF writer only draw
+the result on the same grid, so the two files cannot disagree. The PDF is drawn with reportlab and an embedded
+font that has the Turkish letters, so no office suite is needed in the image. A report can be downloaded
+before the order is finished: it is then a draft, marked on every page and in its file name, and a device
+that is not approved shows no values. Every Excel cell is written as text, so a value starting with `=` can
+never run as a formula (formula injection). Reports are made on request and never stored or cached.
+
 **Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
 and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs
 the same model; at start-up the worker reads a test image, so a broken OCR stops it there instead of on the
@@ -153,14 +166,16 @@ confirm it with a warning.
 .
 ├── backend/
 │   ├── app/core/
-│   │   ├── domain/    # order, panel, device, photo and field status rules, format rules
-│   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, reading queue, sign-in
-│   │   └── use_cases/ # orders, uploading photos, reading one photo, second opinion, review and approval, lists
+│   │   ├── domain/    # order, panel, device, photo and field status rules, format rules, report layout
+│   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, reading queue,
+│   │   │              # report writers, sign-in
+│   │   └── use_cases/ # orders, photos, reading one photo, second opinion, review and approval, lists, report
 │   ├── app/adapters/inbound/api/           # FastAPI routes, request/response schemas, error mapping
 │   ├── app/adapters/outbound/persistence/  # PostgreSQL tables, order repository and reading queue
 │   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
 │   ├── app/adapters/outbound/ocr/          # PaddleOCR, field extraction rules, crops for the LLM
 │   ├── app/adapters/outbound/llm/          # vision LLM through Pydantic AI (Ollama, OpenRouter, ...)
+│   ├── app/adapters/outbound/report/       # the customer's report drawn as Excel (openpyxl) and PDF (reportlab)
 │   ├── app/adapters/outbound/auth/         # demo sign-in
 │   ├── app/settings.py # every setting, read from the environment
 │   ├── app/main.py     # composition root: builds the API and the reading worker
@@ -284,6 +299,7 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | PUT | `/api/orders/{order_no}/devices/{device_id}/fields/{field_name}` | Confirm or correct a field |
 | POST | `/api/orders/{order_no}/devices/{device_id}/approve` / `reopen` | Approve a device / reopen it |
 | POST | `/api/orders/{order_no}/devices/{device_id}/second-opinion` | Ask the LLM again, e.g. after it was unreachable (`409 second_opinion_off` without an LLM) |
+| GET | `/api/orders/{order_no}/report.pdf` / `report.xlsx` | The customer's report; a draft (`_DRAFT`, `X-Report-Draft: true`) while the order is not ready |
 | GET | `/api/photos/{name}` and `/api/photos/{name}/crop` | A stored photo / the region a value was read from |
 
 Errors share one shape (`error` code, `message`, optional `details`); unexpected errors never show internals.
