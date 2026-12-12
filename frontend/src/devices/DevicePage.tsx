@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
-import { IxButton, IxEmptyState, IxMessageBar, IxSpinner } from '@siemens/ix-react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { addIcons } from '@siemens/ix-icons'
+import { iconTrashcan } from '@siemens/ix-icons/icons'
+import { IxButton, IxEmptyState, IxIconButton, IxMessageBar, IxSpinner } from '@siemens/ix-react'
 import { ApiError, type Device, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
+import ConfirmRow from '../common/ConfirmRow'
 import ErrorBar from '../common/ErrorBar'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
@@ -11,10 +14,13 @@ import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
 import FieldList from './FieldList'
 import { deviceIdentity } from './identity'
+import { removeBlocker } from './removable'
 import FieldReview, { type Decision } from './FieldReview'
 import PhotoStrip from './PhotoStrip'
 import PhotoViewer from './PhotoViewer'
 import SecondOpinionBar from './SecondOpinionBar'
+
+addIcons({ iconTrashcan })
 
 /** Why the device cannot be approved yet, in words; null when it can. The backend checks the same rules. */
 function approveBlocker(device: Device, waiting: number): string | null {
@@ -34,6 +40,8 @@ export default function DevicePage() {
   const [sending, setSending] = useState(0)
   const [rejected, setRejected] = useState<string | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
+  const [askingRemove, setAskingRemove] = useState(false)
+  const navigate = useNavigate()
 
   const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
     api.uploadPhotos(orderNo, etag, deviceId, files, setProgress),
@@ -50,7 +58,8 @@ export default function DevicePage() {
   const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
   const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
   const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
-  const changes = [upload, retry, remove, confirm, approve, reopen, askAgain]
+  const removeDevice = useOrderChange(orderNo, (api, etag) => api.removeDevice(orderNo, etag, deviceId))
+  const changes = [upload, retry, remove, confirm, approve, reopen, askAgain, removeDevice]
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
@@ -167,17 +176,35 @@ export default function DevicePage() {
     </>
   )
 
-  const action =
-    device &&
-    (device.status === 'approved' ? (
-      <IxButton variant="secondary" disabled={busy} onClick={startReopen}>
-        Reopen
-      </IxButton>
-    ) : (
-      <IxButton disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={startApprove}>
-        Approve
-      </IxButton>
-    ))
+  const cannotRemove = device ? removeBlocker(device) : null
+  const action = device && (
+    <>
+      <IxIconButton
+        icon={iconTrashcan}
+        variant="subtle-tertiary"
+        aria-label={`Remove ${title}`}
+        title={cannotRemove ?? `Remove ${title}`}
+        disabled={busy || removeDevice.isPending || cannotRemove !== null}
+        onClick={() => setAskingRemove(true)}
+      />
+      {device.status === 'approved' ? (
+        <IxButton variant="secondary" disabled={busy} onClick={startReopen}>
+          Reopen
+        </IxButton>
+      ) : (
+        <IxButton disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={startApprove}>
+          Approve
+        </IxButton>
+      )}
+    </>
+  )
+
+  function startRemoveDevice() {
+    resetAll()
+    setAskingRemove(false)
+    // The order page is where the person goes on; the panel the device was in is scrolled into view.
+    removeDevice.mutate(undefined, { onSuccess: () => navigate(`/orders/${orderNo}#panel-${panel?.number ?? ''}`) })
+  }
 
   const review = selectedField && device && (
     <FieldReview
@@ -223,12 +250,25 @@ export default function DevicePage() {
       <div className="page page--device">
         {order.isPending && <IxSpinner />}
         <ErrorBar error={order.error} />
-        {data && !device && (
+        {data && !device && !removeDevice.isSuccess && (
           <IxEmptyState header="Device not found" description="It may have been removed. Go back to the order." />
         )}
 
         {device && (
           <>
+            {askingRemove && (
+              <ConfirmRow
+                message={
+                  device.photos.length === 0
+                    ? `Remove ${title}?`
+                    : `Remove ${title} with its ${device.photos.length === 1 ? 'photo' : `${device.photos.length} photos`} and everything read from them?`
+                }
+                confirmLabel="Remove breaker"
+                busy={removeDevice.isPending}
+                onCancel={() => setAskingRemove(false)}
+                onConfirm={startRemoveDevice}
+              />
+            )}
             <SecondOpinionBar
               device={device}
               asking={askAgain.isPending}

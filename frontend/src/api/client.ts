@@ -116,6 +116,14 @@ export function createApi(user: string) {
     addPanel: (orderNo: string, etag: string, number: number) =>
       request<Order>('POST', `${orderPath(orderNo)}/panels`, { body: { number }, ifMatch: etag }),
 
+    /** Removes a panel with its devices, their photos and readings (409 while one is approved or busy). */
+    removePanel: (orderNo: string, etag: string, number: number) =>
+      request<Order>('DELETE', `${orderPath(orderNo)}/panels/${number}`, { ifMatch: etag }),
+
+    /** Removes a device with its photos and readings (409 while it is approved or busy). */
+    removeDevice: (orderNo: string, etag: string, deviceId: string) =>
+      request<Order>('DELETE', `${orderPath(orderNo)}/devices/${deviceId}`, { ifMatch: etag }),
+
     markPanelEmpty: (orderNo: string, etag: string, number: number) =>
       request<Order>('POST', `${orderPath(orderNo)}/panels/${number}/no-devices`, { ifMatch: etag }),
 
