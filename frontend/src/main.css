@@ -432,3 +432,9 @@ body {
   gap: 1rem;
   border-left: 3px solid var(--si-sys-color-border-accent);
 }
+
+.second-opinion__waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}

@@ -215,6 +215,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_no}/devices/{device_id}/second-opinion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Second Opinion
+         * @description Ask the LLM again about the fields that need review, e.g. after it was busy or unreachable.
+         *
+         *     Takes as long as the LLM needs (seconds per field). The answers, or why there are none, are in the
+         *     device of the returned order (second_opinion_error).
+         */
+        post: operations["ask_second_opinion_api_orders__order_no__devices__device_id__second_opinion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{stored_name}": {
         parameters: {
             query?: never;
@@ -319,6 +342,10 @@ export interface components {
             status: "draft" | "approved";
             /** Approved By */
             approved_by: string | null;
+            /** Second Opinion Error */
+            second_opinion_error: string | null;
+            /** Second Opinion Pending */
+            second_opinion_pending: boolean;
             /** Fields Needing Review */
             fields_needing_review: string[];
             /** Photos */
@@ -992,6 +1019,49 @@ export interface operations {
         };
     };
     reopen_device_api_orders__order_no__devices__device_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_second_opinion_api_orders__order_no__devices__device_id__second_opinion_post: {
         parameters: {
             query?: never;
             header?: {

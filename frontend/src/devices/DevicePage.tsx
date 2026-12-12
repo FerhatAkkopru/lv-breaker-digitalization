@@ -10,6 +10,7 @@ import { useOrder, useOrderChange } from '../orders/queries'
 import DeviceActions from './DeviceActions'
 import FieldReview, { type Decision } from './FieldReview'
 import FieldTable from './FieldTable'
+import SecondOpinionBar from './SecondOpinionBar'
 import PhotoTile from './PhotoTile'
 import PhotoUpload from './PhotoUpload'
 
@@ -33,7 +34,8 @@ export default function DevicePage() {
   )
   const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
   const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
-  const changes = [upload, retry, confirm, approve, reopen]
+  const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
+  const changes = [upload, retry, confirm, approve, reopen, askAgain]
   // A value refused for its format is answered inside the field's panel (keep it anyway?), not as an error bar.
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
@@ -170,6 +172,15 @@ export default function DevicePage() {
                 onReopen={startReopen}
               />
             </div>
+
+            <SecondOpinionBar
+              device={device}
+              asking={askAgain.isPending}
+              onAskAgain={() => {
+                changes.forEach((change) => change.reset())
+                askAgain.mutate(undefined)
+              }}
+            />
 
             {refusedLabels.length > 0 && (
               <IxMessageBar type="warning">
