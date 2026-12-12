@@ -5,15 +5,8 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
-from app.adapters.outbound.report.xlsx_report_writer import (
-    BLOCK_ROWS,
-    HEADER_ROWS,
-    PAGE_ROWS,
-    RELAY,
-    SERIAL,
-    VALUE,
-    XlsxReportWriter,
-)
+from app.adapters.outbound.report.layout import BLOCK_ROWS, HEADER_ROWS, PAGE_ROWS, RELAY, SERIAL, VALUE
+from app.adapters.outbound.report.xlsx_report_writer import XlsxReportWriter
 from app.core.domain.report import (
     DRAFT_MARK,
     NO_DEVICES_NOTE,
