@@ -5,6 +5,29 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+- Second opinion of a vision LLM through Pydantic AI: after a device's last photo, each field that still needs
+  review is read again from the region OCR found it in; the model is a setting (`LLM_MODEL`), developed with a
+  local Ollama model (`qwen3-vl:4b-instruct`)
+- The screen shows while the LLM is asked and keeps polling until its answers arrive
+- When the LLM is busy, unreachable or too slow, the reason is stored on the device and shown, with a button to
+  ask again (`POST .../second-opinion`)
+- Settings `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `OLLAMA_BASE_URL`, `OPENROUTER_API_KEY`; the API and the worker
+  share them in docker-compose
+- Migrations for the device's second-opinion state (`second_opinion_error`, `second_opinion_pending`)
+
+### Changed
+- Only cropped regions are sent to the LLM, never whole photos; a field OCR did not find goes to a person
+- The LLM is asked outside the save of the OCR readings, so a slow answer never holds the order and a change
+  made meanwhile never makes it ask twice; a decision a person made meanwhile is kept
+
+### Security
+- The model reads with no tools and no reasoning, at temperature 0 and within a time limit; its answer must be
+  `{"value": ...}`, is checked like any OCR reading, and alone never makes a field reliable
+- Failures are logged by kind only: no image, no API key, no provider message
+
 ## [0.6.0] - 2026-12-11
 
 ### Added
