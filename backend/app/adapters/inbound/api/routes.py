@@ -152,6 +152,28 @@ def add_device(
     return schemas.CreatedDeviceResponse(id=device_id, order=_current(services, response, order_no))
 
 
+@router.delete("/orders/{order_no}/panels/{number}", tags=["panels"])
+def remove_panel(
+    order_no: str, number: int, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    """Remove a panel with its devices, their photos and readings.
+
+    Refused while one of its devices is approved (`409 device_approved`, reopen it first) or still being read
+    (`409 device_busy`).
+    """
+    services.remove_panel.execute(order_no, number, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.delete("/orders/{order_no}/devices/{device_id}", tags=["devices"])
+def remove_device(
+    order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
+) -> schemas.OrderResponse:
+    """Remove a device with its photos and readings; refused like a panel's devices are."""
+    services.remove_device.execute(order_no, device_id, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
 @router.post("/orders/{order_no}/devices/{device_id}/photos", tags=["devices"], status_code=202)
 def upload_photos(
     order_no: str,

@@ -81,6 +81,22 @@ def test_changes_replace_the_previous_state(repository):
     assert repository.get(ORDER_NO) == order
 
 
+def test_removed_panels_and_devices_are_gone_after_saving(repository):
+    repository.save(full_order())
+
+    order = repository.get(ORDER_NO)
+    order.panel(2).devices[0].reopen()
+    order.remove_panel(2)
+    order.panel(1).add_device(Device(DeviceType.CIRCUIT_BREAKER))
+    order.remove_device(order.panel(1).devices[1].id)
+    repository.save(order)
+
+    saved = repository.get(ORDER_NO)
+    assert sorted(saved.panels) == [1, 3]
+    assert len(saved.panel(1).devices) == 1
+    assert saved == order
+
+
 def test_devices_keep_the_order_they_were_added_in(repository):
     order = Order(ORDER_NO)
     panel = order.add_panel(1)

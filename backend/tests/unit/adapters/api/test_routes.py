@@ -22,7 +22,14 @@ from app.core.domain.device_types import DeviceType
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
 from app.core.use_cases.make_report import MakeReport
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
+from app.core.use_cases.manage_orders import (
+    AddDevice,
+    AddPanel,
+    CreateOrder,
+    MarkPanelEmpty,
+    RemoveDevice,
+    RemovePanel,
+)
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.second_opinion import AskSecondOpinion
@@ -81,6 +88,8 @@ def client(tmp_path) -> Client:
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
+        remove_panel=RemovePanel(orders, photos),
+        remove_device=RemoveDevice(orders, photos),
         add_device_photos=AddDevicePhotos(orders, photos),
         retry_photo_reading=RetryPhotoReading(orders),
         remove_photo=RemovePhoto(orders, photos),
@@ -426,3 +435,32 @@ def test_a_report_needs_sign_in_a_known_order_and_a_known_format(client):
     assert client.get("/api/orders/1234567899/report.pdf", headers=ALI).status_code == 404
     unknown = client.get(f"/api/orders/{ORDER}/report.csv", headers=ALI)
     assert (unknown.status_code, unknown.json()["details"]) == (404, {"available": ["pdf", "xlsx"]})
+
+
+# --- removing panels and devices ------------------------------------------------
+
+
+def test_a_device_and_a_panel_can_be_removed_with_their_photos(client):
+    device_id, etag = order_with_device(client)
+    uploaded = upload(client, device_id, etag, jpeg())
+    client.read_waiting()
+    stored = device_of(uploaded.json())["photos"][0]["url"].rsplit("/", 1)[1]
+    current = client.get(f"/api/orders/{ORDER}", headers=ALI)
+
+    removed = client.delete(f"/api/orders/{ORDER}/devices/{device_id}", headers=as_ali(current.headers["ETag"]))
+    assert removed.status_code == 200
+    assert removed.json()["panels"][0]["devices"] == []
+    assert client.get(f"/api/photos/{stored}", headers=ALI).status_code == 404  # the file went too
+
+    gone = client.delete(f"/api/orders/{ORDER}/panels/1", headers=as_ali(removed.headers["ETag"]))
+    assert (gone.status_code, gone.json()["panels"]) == (200, [])
+
+
+def test_a_device_still_being_read_is_not_removed(client):
+    device_id, etag = order_with_device(client)
+    uploaded = upload(client, device_id, etag, jpeg())
+
+    refused = client.delete(f"/api/orders/{ORDER}/devices/{device_id}", headers=as_ali(uploaded.headers["ETag"]))
+    assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
+    refused = client.delete(f"/api/orders/{ORDER}/panels/1", headers=as_ali(uploaded.headers["ETag"]))
+    assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
