@@ -5,6 +5,26 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+- Remove a photo (`DELETE .../photos/{photo_id}`): the photo, its file and its OCR and LLM readings go, and every
+  field is decided again without them; values a person confirmed stay
+- Light and dark theme, switched from the header (on a phone from the avatar menu); the choice is kept in the
+  browser, otherwise the system setting decides
+- Photo viewer over the whole screen, and a large view of any crop with a way on to its whole photo
+- Search in the order list (order number, customer, cubicle type)
+- The ID number and the MLFB appear under a device's name once they are decided
+
+### Changed
+- Every screen redesigned for phones first: one main action per page in a header that stays in place, rows and
+  cards to tap instead of tables, the field review opening under the field on a phone
+- Photos as a strip of thumbnails with their reading status; "Add photos" offers the camera on a phone
+- Readings with the same value form one card whatever their source ("OCR + LLM"); the source is a quiet line,
+  not a badge
+- Status as a dot and a word; orange only for "waits for your decision"
+- Changes made by the reading worker are shown as "photo reading", not under its internal name
+
 ## [0.7.0] - 2026-12-12
 
 ### Added

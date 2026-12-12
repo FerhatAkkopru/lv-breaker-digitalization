@@ -102,14 +102,34 @@ from the backend's OpenAPI schema, so a renamed field breaks the build, not the 
 TanStack Query's cache; every change sends the ETag of the version on screen.
 
 **Review screen:** the device page lists the fields on the left and opens the chosen one on the right (the
-choice is kept in the address, `?field=id_no`). Readings with the same source and value become one card that
-says how many photos agree, so a disagreement shows at a glance; each card shows the regions of the photos the
-value was read from, cut out by the backend. A person takes a reading as it is, corrects it, types a value,
-or confirms an optional field as not on the label. The format rule stays in the backend: when it refuses a
-value, the screen asks whether to keep it anyway instead of showing an error. After each decision the next
-field that needs review opens, and once none is left the device can be approved from the same place. Why a
-field needs review, and why a device cannot be approved yet, is said on screen; the backend checks the same
-rules again.
+choice is kept in the address, `?field=id_no`). Readings with the same value become one card, whoever read
+them: the card says which sources agree ("OCR + LLM"), on how many photos and how sure OCR was, so a
+disagreement shows at a glance. Each card shows the regions of the photos the value was read from, cut out by
+the backend; a tap shows a region large, and from there the whole photo. A person takes a reading as it is,
+corrects it, types a value, or confirms an optional field as not on the label. The format rule stays in the
+backend: when it refuses a value, the screen asks whether to keep it anyway instead of showing an error. After
+each decision the next field that needs review opens. Why a field needs review, and why a device cannot be
+approved yet, is said on screen; the backend checks the same rules again. Once the ID number and the MLFB are
+decided they appear under the device's name, on its page and on the order page.
+
+**Phones first:** the label photos are taken at the panel, so the screens are built for a phone first and
+widened for a computer. Every page has one main action at the top; on a phone it becomes a full-width button
+under the title. Lists are rows and cards to tap, not tables. On a phone a field's review opens right under
+it; on a wide screen it sits next to the list. "Add photos" uses the browser's own file picker, which on a
+phone offers the camera or the gallery; on a computer photos can also be dropped on the page. Colour is kept
+for meaning: orange only for "waits for your decision".
+
+**Light and dark theme:** both colour schemes of the iX theme are loaded and the `data-ix-color-schema`
+attribute picks one. The choice is kept in the browser; without one, the system setting decides. A small
+script in `index.html` applies it before the first paint, so the page never flashes in the wrong colours. The
+app's own styles use only theme tokens (plus a light petrol tint in the light theme), so both schemes follow.
+
+**Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail, after one
+more question. The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
+decided again from the readings left, so a conflict caused by the wrong photo goes with it. A value a person
+confirmed stays: it was their decision, not a reading. A photo still being read cannot be removed (its
+readings would come back), and neither can a photo of an approved device. The record is saved before the file
+is deleted, so a failure can leave a file without a record, never a record without its file.
 
 **Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
 and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs
@@ -153,8 +173,9 @@ confirm it with a warning.
 │   └── src/
 │       ├── api/        # the only code that talks to the backend; types generated from OpenAPI
 │       ├── session/    # demo sign-in
+│       ├── common/     # page header, status chips, theme switch, image loading
 │       ├── orders/     # order list and order page
-│       └── devices/    # device page: upload, reading status, fields
+│       └── devices/    # device page: photos, photo and crop viewers, fields and their review
 ├── docs/
 ├── experiments/        # OCR engine comparison, not used by the app
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
@@ -259,6 +280,7 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | POST | `/api/orders/{order_no}/panels/{number}/devices` | Add a device |
 | POST | `/api/orders/{order_no}/devices/{device_id}/photos` | Upload photos; answers `202` at once, the worker reads them |
 | POST | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}/retry` | Queue a photo the reader gave up on again |
+| DELETE | `/api/orders/{order_no}/devices/{device_id}/photos/{photo_id}` | Remove a photo and what was read from it (`409 photo_being_read` while it is read) |
 | PUT | `/api/orders/{order_no}/devices/{device_id}/fields/{field_name}` | Confirm or correct a field |
 | POST | `/api/orders/{order_no}/devices/{device_id}/approve` / `reopen` | Approve a device / reopen it |
 | POST | `/api/orders/{order_no}/devices/{device_id}/second-opinion` | Ask the LLM again, e.g. after it was unreachable (`409 second_opinion_off` without an LLM) |
