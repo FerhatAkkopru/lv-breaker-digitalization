@@ -1128,7 +1128,8 @@ h3 {
     flex-basis: 100%;
   }
 
-  .page-header__actions ix-button {
+  .page-header__actions ix-button,
+  .page-header__actions ix-dropdown-button {
     flex: 1;
   }
 
