@@ -26,11 +26,14 @@ from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader, PaddleT
 from app.adapters.outbound.persistence.database import create_database_engine
 from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
 from app.adapters.outbound.persistence.sql_reading_queue import SqlReadingQueue
+from app.adapters.outbound.report.pdf_report_writer import PdfReportWriter
+from app.adapters.outbound.report.xlsx_report_writer import XlsxReportWriter
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.ports.ocr_reader import OcrReader
 from app.core.ports.vision_reader import VisionReader
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
+from app.core.use_cases.make_report import MakeReport
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
@@ -66,6 +69,7 @@ def build_services(settings: Settings) -> Services:
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
+        make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
         ask_second_opinion=(
             AskSecondOpinion(orders, photos, vision, settings.ocr_confidence_threshold) if vision else None
         ),

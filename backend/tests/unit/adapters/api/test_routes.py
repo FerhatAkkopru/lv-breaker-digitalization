@@ -15,15 +15,18 @@ from PIL import Image
 from app.adapters.inbound.api.app import create_app
 from app.adapters.inbound.api.services import Services
 from app.adapters.outbound.auth.demo_authenticator import DemoAuthenticator
+from app.adapters.outbound.report.pdf_report_writer import PdfReportWriter
+from app.adapters.outbound.report.xlsx_report_writer import XlsxReportWriter
 from app.adapters.outbound.storage.local_photo_storage import LocalPhotoStorage
 from app.core.domain.device_types import DeviceType
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
+from app.core.use_cases.make_report import MakeReport
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
-from app.core.use_cases.view_orders import GetOrder, ListOrders
 from app.core.use_cases.second_opinion import AskSecondOpinion
+from app.core.use_cases.view_orders import GetOrder, ListOrders
 from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 
 ORDER = "1234567890"
@@ -84,6 +87,7 @@ def client(tmp_path) -> Client:
         confirm_field=ConfirmField(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
+        make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
     )
     client = Client(create_app(services))
     client.orders, client.photos = orders, photos
@@ -393,3 +397,32 @@ def test_asking_again_from_an_outdated_screen_is_refused(client):
     answer = client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=as_ali(stale))
     assert answer.status_code == 412
     assert client.post(f"/api/orders/{ORDER}/devices/{device_id}/second-opinion", headers=ALI).status_code == 428
+
+
+# --- report ---------------------------------------------------------------------
+
+
+def test_the_report_downloads_as_pdf_and_as_excel_and_is_never_cached(client):
+    order_with_device(client)  # its breaker is not approved: the report is a draft
+
+    pdf = client.get(f"/api/orders/{ORDER}/report.pdf", headers=ALI)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+    assert pdf.headers["content-disposition"] == f'attachment; filename="{ORDER}_PL_DRAFT.pdf"'
+    assert pdf.headers["cache-control"] == "no-store"
+    assert pdf.headers["x-report-draft"] == "true"
+
+    xlsx = client.get(f"/api/orders/{ORDER}/report.xlsx", headers=ALI)
+    assert xlsx.status_code == 200
+    assert xlsx.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml")
+    assert xlsx.content.startswith(b"PK")  # an .xlsx is a zip file
+
+
+def test_a_report_needs_sign_in_a_known_order_and_a_known_format(client):
+    order_with_device(client)
+
+    assert client.get(f"/api/orders/{ORDER}/report.pdf").status_code == 401
+    assert client.get("/api/orders/1234567899/report.pdf", headers=ALI).status_code == 404
+    unknown = client.get(f"/api/orders/{ORDER}/report.csv", headers=ALI)
+    assert (unknown.status_code, unknown.json()["details"]) == (404, {"available": ["pdf", "xlsx"]})
