@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { addIcons } from '@siemens/ix-icons'
 import { iconPlus } from '@siemens/ix-icons/icons'
-import { IxButton, IxContentHeader, IxEmptyState, IxSpinner } from '@siemens/ix-react'
+import { IxButton, IxEmptyState, IxInput, IxSpinner } from '@siemens/ix-react'
 import ErrorBar from '../common/ErrorBar'
+import PageHeader from '../common/PageHeader'
 import NewOrderForm from './NewOrderForm'
 import OrderTable from './OrderTable'
 import { useOrderList } from './queries'
@@ -13,6 +14,7 @@ addIcons({ iconPlus })
 export default function OrdersPage() {
   const orders = useOrderList()
   const [creating, setCreating] = useState(false)
+  const [search, setSearch] = useState('')
   const navigate = useNavigate()
 
   function done(createdOrderNo: string | null) {
@@ -20,15 +22,26 @@ export default function OrdersPage() {
     if (createdOrderNo) navigate(`/orders/${createdOrderNo}`)
   }
 
+  // The list is small enough to filter here; a search on the server comes with the audit screen.
+  const needle = search.trim().toLowerCase()
+  const shown = (orders.data ?? []).filter(
+    (order) =>
+      !needle ||
+      [order.order_no, order.customer, order.cubicle_type].some((text) => text?.toLowerCase().includes(needle)),
+  )
+
   return (
     <>
-      <IxContentHeader slot="header" headerTitle="Orders">
-        {!creating && (
-          <IxButton icon={iconPlus} onClick={() => setCreating(true)}>
-            New order
-          </IxButton>
-        )}
-      </IxContentHeader>
+      <PageHeader
+        title="Orders"
+        actions={
+          !creating && (
+            <IxButton icon={iconPlus} onClick={() => setCreating(true)}>
+              New order
+            </IxButton>
+          )
+        }
+      />
 
       <div className="page">
         {creating && <NewOrderForm onDone={done} />}
@@ -44,7 +57,23 @@ export default function OrdersPage() {
             onActionClick={() => setCreating(true)}
           />
         )}
-        {orders.data && orders.data.length > 0 && <OrderTable orders={orders.data} />}
+
+        {orders.data && orders.data.length > 0 && (
+          <>
+            <IxInput
+              className="search"
+              placeholder="Search order, customer, cubicle type"
+              aria-label="Search orders"
+              value={search}
+              onValueChange={(event) => setSearch(event.detail)}
+            />
+            {shown.length > 0 ? (
+              <OrderTable orders={shown} />
+            ) : (
+              <p className="muted">No order matches “{search.trim()}”.</p>
+            )}
+          </>
+        )}
       </div>
     </>
   )

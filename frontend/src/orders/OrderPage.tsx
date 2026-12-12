@@ -1,14 +1,21 @@
-import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import { IxButton, IxContentHeader, IxEmptyState, IxNumberInput, IxPill, IxSpinner } from '@siemens/ix-react'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { addIcons } from '@siemens/ix-icons'
+import { iconPlus } from '@siemens/ix-icons/icons'
+import { IxButton, IxEmptyState, IxNumberInput, IxSpinner } from '@siemens/ix-react'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
-import { localTime } from '../common/format'
+import { changedBy, localTime } from '../common/format'
+import PageHeader from '../common/PageHeader'
+import StatusChip from '../common/StatusChip'
 import PanelCard from './PanelCard'
 import { useOrder, useOrderChange } from './queries'
 
+addIcons({ iconPlus })
+
 export default function OrderPage() {
   const { orderNo = '' } = useParams()
+  const { hash } = useLocation()
   const navigate = useNavigate()
   const order = useOrder(orderNo)
 
@@ -21,15 +28,22 @@ export default function OrderPage() {
   const busy = changes.some((change) => change.isPending)
   const changeError = changes.find((change) => change.error)?.error
 
+  const [addingPanel, setAddingPanel] = useState(false)
   const [panelNumber, setPanelNumber] = useState<number | undefined>(undefined)
 
-  /** Start a change; an older error message is cleared so only the latest one shows. */
-  function start<Input>(change: { mutate: (input: Input) => void }, input: Input) {
+  const data = order.data?.data
+
+  // Coming back from a device (Panel 2 in its breadcrumb) scrolls to that panel.
+  useEffect(() => {
+    if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [data, hash])
+
+  function start<Input>(change: { mutate: (input: Input, options?: { onSuccess?: () => void }) => void }, input: Input) {
     changes.forEach((other) => other.reset())
     change.mutate(input)
   }
 
-  /** A new device goes straight to its own page, where its photos are uploaded. */
+  /** A new device goes straight to its own page, where its photos are taken. */
   function addDeviceTo(panel: number) {
     changes.forEach((other) => other.reset())
     addDevice.mutate(panel, { onSuccess: (result) => navigate(`/orders/${orderNo}/devices/${result.deviceId}`) })
@@ -40,18 +54,48 @@ export default function OrderPage() {
     void order.refetch()
   }
 
-  const data = order.data?.data
   const nextPanel = data ? Math.max(0, ...data.panels.map((panel) => panel.number)) + 1 : 1
-  const subtitle = data ? [data.customer, data.cubicle_type].filter(Boolean).join(' · ') : undefined
+  const devices = data?.panels.flatMap((panel) => panel.devices) ?? []
+  const approved = devices.filter((device) => device.status === 'approved').length
 
   return (
     <>
-      <IxContentHeader
-        slot="header"
-        headerTitle={`Order ${orderNo}`}
-        headerSubtitle={subtitle}
-        hasBackButton
-        onBackButtonClick={() => navigate('/orders')}
+      <PageHeader
+        title={`Order ${orderNo}`}
+        back="/orders"
+        crumbs={[{ label: 'Orders', to: '/orders' }]}
+        status={
+          data &&
+          (data.is_ready_for_report ? (
+            <StatusChip tone="success">Ready for report</StatusChip>
+          ) : data.panels.length > 0 ? (
+            <StatusChip tone="neutral">
+              {data.incomplete_panels.length} of {data.panels.length} panels open
+            </StatusChip>
+          ) : null)
+        }
+        subtitle={
+          data && (
+            <>
+              {[data.customer, data.cubicle_type].filter(Boolean).join(' · ')}
+              {devices.length > 0 && ` · ${approved}/${devices.length} devices approved`}
+              {data.last_changed_at && (
+                <span className="hide-narrow">
+                  {' '}
+                  · last change by {changedBy(data.last_changed_by)}, {localTime(data.last_changed_at)}
+                </span>
+              )}
+            </>
+          )
+        }
+        actions={
+          data &&
+          !addingPanel && (
+            <IxButton icon={iconPlus} variant="secondary" onClick={() => setAddingPanel(true)}>
+              Panel
+            </IxButton>
+          )
+        }
       />
 
       <div className="page">
@@ -61,40 +105,45 @@ export default function OrderPage() {
 
         {data && (
           <>
-            <div className="order-summary">
-              {data.is_ready_for_report ? (
-                <IxPill variant="success">Ready for report</IxPill>
-              ) : data.panels.length > 0 ? (
-                <IxPill variant="warning">Open panels: {data.incomplete_panels.join(', ')}</IxPill>
-              ) : null}
-              {data.last_changed_at && (
-                <span className="muted">
-                  Last change: {data.last_changed_by ?? 'unknown'} · {localTime(data.last_changed_at)}
-                </span>
-              )}
-            </div>
+            {addingPanel && (
+              <form
+                className="inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  changes.forEach((other) => other.reset())
+                  addPanel.mutate(panelNumber ?? nextPanel, {
+                    onSuccess: () => {
+                      setAddingPanel(false)
+                      setPanelNumber(undefined)
+                    },
+                  })
+                }}
+              >
+                <IxNumberInput
+                  label="Panel number"
+                  min={1}
+                  max={9999}
+                  value={panelNumber ?? nextPanel}
+                  onValueChange={(event) => setPanelNumber(event.detail ?? undefined)}
+                />
+                <div className="inline-form__actions">
+                  <IxButton variant="subtle-primary" type="button" onClick={() => setAddingPanel(false)}>
+                    Cancel
+                  </IxButton>
+                  <IxButton type="submit" disabled={busy}>
+                    Add panel
+                  </IxButton>
+                </div>
+              </form>
+            )}
 
-            <form
-              className="card add-panel"
-              onSubmit={(event) => {
-                event.preventDefault()
-                start(addPanel, panelNumber ?? nextPanel)
-              }}
-            >
-              <IxNumberInput
-                label="Panel number"
-                min={1}
-                max={9999}
-                value={panelNumber ?? nextPanel}
-                onValueChange={(event) => setPanelNumber(event.detail ?? undefined)}
+            {data.panels.length === 0 && !addingPanel && (
+              <IxEmptyState
+                header="No panels yet"
+                description="Add the panels of this order, then their devices."
+                action={`Add panel ${nextPanel}`}
+                onActionClick={() => start(addPanel, nextPanel)}
               />
-              <IxButton type="submit" disabled={busy}>
-                Add panel
-              </IxButton>
-            </form>
-
-            {data.panels.length === 0 && (
-              <IxEmptyState header="No panels yet" description="Add the panels of this order, then their devices." />
             )}
 
             {data.panels.map((panel) => (

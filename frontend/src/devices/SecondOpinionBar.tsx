@@ -19,7 +19,7 @@ export default function SecondOpinionBar({ device, asking, onAskAgain }: Props) 
       <IxMessageBar type="information" persistent>
         <div className="conflict">
           <span className="second-opinion__waiting">
-            <IxSpinner size="xs" /> Asking the LLM for a second opinion on the uncertain fields…
+            <IxSpinner size="xs" /> Asking the LLM about the uncertain fields…
           </span>
         </div>
       </IxMessageBar>
@@ -31,8 +31,7 @@ export default function SecondOpinionBar({ device, asking, onAskAgain }: Props) 
       <IxMessageBar type="warning" persistent>
         <div className="conflict">
           <span>
-            No second opinion from the LLM: {device.second_opinion_error}. The OCR readings are saved and can be
-            reviewed as they are.
+            No second opinion: {device.second_opinion_error}. The OCR readings can still be reviewed.
           </span>
           <IxButton variant="subtle-primary" onClick={onAskAgain}>
             Ask again

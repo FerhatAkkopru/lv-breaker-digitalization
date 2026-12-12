@@ -11,6 +11,9 @@ import {
   IxMenuItem,
 } from '@siemens/ix-react'
 import NotFound from './common/NotFound'
+import ThemeToggle from './common/ThemeToggle'
+import { useTheme } from './common/theme'
+import { useMediaQuery } from './common/useMediaQuery'
 import DevicePage from './devices/DevicePage'
 import OrderPage from './orders/OrderPage'
 import OrdersPage from './orders/OrdersPage'
@@ -23,13 +26,21 @@ export default function App() {
   const { user, signOut } = useSession()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { theme, toggle } = useTheme()
+  // On a phone the header has room for the avatar only; the theme switch moves into its menu.
+  const roomy = useMediaQuery('(min-width: 40rem)')
 
   if (!user) return <SignIn />
 
   return (
-    <IxApplication>
+    // Phone: the menu hides behind the burger button. Tablet: a slim icon rail. Desktop: the full menu.
+    <IxApplication breakpoints={['sm', 'md', 'lg']}>
       <IxApplicationHeader name="LV Breaker Digitalization">
+        {roomy && <ThemeToggle />}
         <IxAvatar username={user}>
+          {!roomy && (
+            <IxDropdownItem label={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={toggle} />
+          )}
           <IxDropdownItem label="Sign out" onClick={signOut} />
         </IxAvatar>
       </IxApplicationHeader>
