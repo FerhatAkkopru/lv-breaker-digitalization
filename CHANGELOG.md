@@ -5,6 +5,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-14
+
 ### Added
 - CI/CD with GitHub Actions: on every pull request the backend tests with PostgreSQL, the migrations up and
   down, frontend lint and build, a dependency audit and both Docker images; on a version tag the images on
