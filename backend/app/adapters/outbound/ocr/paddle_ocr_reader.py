@@ -50,7 +50,7 @@ class PaddleTextRecognizer:
         enable_mkldnn: bool = False,
         detection_max_side: int | None = None,
     ) -> None:
-        from paddleocr import PaddleOCR, TextRecognition  # heavy import, only when OCR really runs
+        from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
 
         # PaddleOCR's own default scans the photo at full size, and detection is most of the time spent;
         # a cap on the longest side makes it faster, too small a cap loses small print (measured, README).
@@ -72,9 +72,11 @@ class PaddleTextRecognizer:
             enable_mkldnn=enable_mkldnn,
             **size,
         )
-        # The same recognition model on its own, to read one cut-out line again (see read_line).
+        # The same recognition model files again, on their own, to read one cut-out line (read_line): only
+        # panel labels need it, so it is loaded on first use, and not at all in the reading worker.
         model = {"model_dir": recognition_model_dir} if recognition_model_dir else {}
-        self._line = TextRecognition(model_name=recognition_model, enable_mkldnn=enable_mkldnn, **model)
+        self._line_options = {"model_name": recognition_model, "enable_mkldnn": enable_mkldnn, **model}
+        self._line = None
 
     def __call__(self, pixels: np.ndarray) -> list[Line]:
         prediction = self._ocr.predict(pixels)[0]
@@ -85,6 +87,10 @@ class PaddleTextRecognizer:
 
     def read_line(self, pixels: np.ndarray) -> tuple[str, float]:
         """The text of an image that holds one line, without looking for text first (a few ms)."""
+        if self._line is None:
+            from paddleocr import TextRecognition
+
+            self._line = TextRecognition(**self._line_options)
         result = list(self._line.predict(pixels))[0]
         return result["rec_text"], float(result["rec_score"])
 
@@ -109,16 +115,20 @@ class PaddleOcrReader:
         self._crop_padding = crop_padding
         self._lock = threading.Lock()  # one PaddleOCR instance is not safe to use from two threads at once
 
-    def warm_up(self) -> None:
+    def warm_up(self, single_lines: bool = False) -> None:
         """Load (and if needed download) the models now and read one test image with them.
 
         The test read makes a broken OCR setup fail at start-up, where the health check shows it,
         instead of on the first real photo. Loading alone is not enough: the models loaded fine in
-        Docker while every prediction crashed (see enable_mkldnn above).
+        Docker while every prediction crashed (see enable_mkldnn above). single_lines: also load the
+        recognition used alone on a cut-out line, as panel labels need (the API, not the worker).
         """
         with self._lock:
             if self._recognizer is None:
                 self._ensure_recognizer()(_test_image())
+            read_line = getattr(self._recognizer, "read_line", None)
+            if single_lines and read_line is not None:
+                read_line(_test_image())
 
     def _ensure_recognizer(self) -> TextRecognizer:
         if self._recognizer is None:

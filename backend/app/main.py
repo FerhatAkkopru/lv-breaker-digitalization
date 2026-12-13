@@ -154,7 +154,7 @@ def create() -> FastAPI:
 def _load_models(reader: PaddleOcrReader) -> None:
     log.info("loading OCR models for panel labels")
     try:
-        reader.warm_up()
+        reader.warm_up(single_lines=True)
     except Exception:  # the API still serves everything else; reading a panel label will show the error
         log.exception("OCR models for panel labels could not be loaded")
         return

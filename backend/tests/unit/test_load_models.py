@@ -10,10 +10,10 @@ class Reader:
         self.fails = fails
         self.warmed = False
 
-    def warm_up(self) -> None:
+    def warm_up(self, single_lines: bool = False) -> None:
         if self.fails:
             raise RuntimeError("no models")
-        self.warmed = True
+        self.warmed = single_lines  # panel labels also need a line read alone
 
 
 def test_the_models_are_loaded(caplog):

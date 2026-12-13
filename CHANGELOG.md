@@ -19,6 +19,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   kept as read
 - Sample panel labels for the test scenarios: one order with four panels (one photographed sideways) and a
   panel of another order (`make_panel_label.py --set`, made-up values)
+- A photo waiting in the upload tray can be shown large, to see which way it is up before turning it
 - `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
   the person asked) while the request waits, with OCR models the API loads in the background when it starts;
   nothing is stored. A sideways label is read again turned only the way a number found already shows. The panel number
