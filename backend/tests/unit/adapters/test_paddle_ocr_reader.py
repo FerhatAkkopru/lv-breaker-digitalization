@@ -271,3 +271,46 @@ def test_a_cut_that_still_holds_the_colon_is_narrowed_once():
 
 def test_digits_read_alone_as_another_number_leave_the_first_confidence():
     assert panel_number(LabelWithDoubtfulColon(("8", 0.99), ("8", 0.99))).confidence == 0.79
+
+
+def marked_photo(width=400, height=300) -> bytes:
+    """A white photo with a black top-left corner, to tell from the reader's side whether it is turned."""
+    pixels = np.full((height, width, 3), 255, dtype=np.uint8)
+    pixels[:20, :20] = 0
+    return cv2.imencode(".png", pixels)[1].tobytes()
+
+
+class UpsideDownLabel:
+    """Reads nonsense while the photo is upside down; the serial number once it is turned half way."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, pixels: np.ndarray) -> list[Line]:
+        self.calls += 1
+        if pixels[0, 0, 0] > 128:  # the dark corner is not top left: as photographed, upside down
+            return [
+                Line("TT/Z9Z0-9Z0Z :oN ireS", 0.4, (100, 150, 300, 180)),
+                Line("ɹǝɯɹoɟsuɐɹ┴", 0.3, (100, 200, 300, 230)),
+            ]
+        return [Line("Seri No: 2026-123456", 0.98, (100, 120, 300, 150))]
+
+
+def test_an_upside_down_label_is_read_turned_half_way():
+    recognizer = UpsideDownLabel()
+    as_taken = cv2.rotate(cv2.imdecode(np.frombuffer(marked_photo(), np.uint8), cv2.IMREAD_COLOR), cv2.ROTATE_180)
+    upside_down = cv2.imencode(".png", as_taken)[1]
+
+    (serial,) = PaddleOcrReader(recognizer, crop_padding=0).read(upside_down.tobytes(), DeviceType.VOLTAGE_TRANSFORMER)
+
+    assert (serial.value, serial.turn) == ("2026-123456", 2)
+    assert serial.box == (400 - 300, 300 - 150, 400 - 100, 300 - 120)  # where it is on the photo as stored
+    assert recognizer.calls == 2
+
+
+def test_a_photo_that_reads_is_not_turned_half_way():
+    recognizer = UpsideDownLabel()
+
+    PaddleOcrReader(recognizer, crop_padding=0).read(marked_photo(), DeviceType.VOLTAGE_TRANSFORMER)
+
+    assert recognizer.calls == 1

@@ -152,7 +152,8 @@ class PaddleOcrReader:
         self, image: bytes, extract: Extract, wanted: int, alone: tuple[str, ...] = ()
     ) -> list[DetectedField]:
         """With fewer than `wanted` fields found on a photo whose text lies on its side, the photo is read
-        again turned a quarter: the way a field found already shows, else each way."""
+        again turned a quarter: the way a field found already shows, else each way. A photo with text lying
+        flat of which nothing at all reads is likely upside down: it is read once more turned half way."""
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
         if pixels is None:
             raise InvalidPhoto("could not be decoded for OCR")
@@ -165,6 +166,12 @@ class PaddleOcrReader:
                     turn, found = other, other_found
                 if len(found) == wanted:
                     break
+        elif not found and _has_text(lines):
+            # Upside down the lines still lie flat, so the photo does not look sideways, but they read as
+            # nonsense. Only when nothing at all was found: a photo that reads costs nothing more.
+            _, upside_down = self._read_turned(pixels, extract, 2)
+            if upside_down:
+                turn, found = 2, upside_down
 
         if alone:
             turned = pixels if turn == 0 else cv2.rotate(pixels, ROTATIONS[turn])
@@ -256,6 +263,11 @@ def _turns_to_try(found: dict) -> tuple[int, ...]:
 
 def _tall(box: Box) -> bool:
     return box[3] - box[1] >= 1.5 * (box[2] - box[0])
+
+
+def _has_text(lines: list[Line]) -> bool:
+    """Some lines with a few characters: a label, not a photo without any text."""
+    return sum(len(line.text.strip()) >= 4 for line in lines) >= 2
 
 
 def _better(found: dict, than: dict) -> bool:

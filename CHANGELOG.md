@@ -10,6 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   down, frontend lint and build, a dependency audit and both Docker images; on a version tag the images on
   ghcr.io and the GitHub release from this file. Dependabot for actions, uv, npm and base images
 - `make check`: the backend tests and the frontend lint and build, as CI runs them
+- An upside-down label is read too: when nothing at all reads on a photo with text lying flat, it is read once
+  more turned half way (the same values as upright on a current transformer photo); a photo that reads costs
+  nothing more
 
 ### Fixed
 - The API container now gets `OCR_CONFIDENCE_THRESHOLD`, `OCR_DETECTION_MAX_SIDE` and `OCR_ENABLE_MKLDNN`, as it

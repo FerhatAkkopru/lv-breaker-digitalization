@@ -53,6 +53,11 @@ A value that does not match its format is never dropped: it goes to a person, wh
    counter-clockwise, and the reading that found most is kept. Each value remembers the turn, so its crop is
    shown and sent to the LLM upright. This costs two more OCR runs, only for such photos, so the screen lets
    the person turn a photo upright before it is uploaded; the server stores it turned and reads it once.
+   When a field was found in a line the OCR turned by itself (it reads a line 1.5 times taller than wide
+   turned a quarter counter-clockwise), only that way is tried: one more run instead of two.
+   **Upside-down labels:** the lines still lie flat, so the photo does not look sideways, but nothing reads.
+   When not a single field is found on a photo with text, it is read once more turned half way (a current
+   transformer photo upside down: the same values as upright). A photo that reads costs nothing more.
 4. **Character fixes** that the format makes safe: `O` read for `0` where a digit must be, a dropped dash on the
    yellow label, `/` missing after `OE`. A fixed reading is marked *characters corrected* and never counts as
    sure on its own.
