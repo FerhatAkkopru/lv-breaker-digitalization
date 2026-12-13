@@ -34,6 +34,7 @@ class CreateOrderRequest(Request):
     order_no: str = Field(min_length=1, max_length=20)  # the exact format is checked by the domain
     customer: str = Field(default="", max_length=200)
     cubicle_type: str = Field(default="", max_length=100)
+    from_label_photo: bool = False  # the order number is the one read from a panel label photo (for the history)
 
 
 class EditOrderRequest(Request):
@@ -43,6 +44,7 @@ class EditOrderRequest(Request):
 
 class AddPanelRequest(Request):
     number: int = Field(ge=1, le=9999)
+    from_label_photo: bool = False  # the number is the one read from a panel label photo (for the history)
 
 
 class AddDeviceRequest(Request):

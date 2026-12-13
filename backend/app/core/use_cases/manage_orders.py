@@ -14,16 +14,20 @@ from app.core.use_cases.common import get_order
 
 log = logging.getLogger(__name__)
 
+FROM_LABEL_PHOTO = "number read from a photo of the panel label"  # history detail: the person kept what was read
+
 
 class CreateOrder:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, customer: str = "", cubicle_type: str = "", *, user: str) -> Order:
+    def execute(
+        self, order_no: str, customer: str = "", cubicle_type: str = "", *, user: str, from_label_photo: bool = False
+    ) -> Order:
         if self._orders.get(order_no) is not None:
             raise OrderAlreadyExists(order_no)
         order = Order(order_no, customer, cubicle_type)
-        order.record(user, Action.ORDER_CREATED)
+        order.record(user, Action.ORDER_CREATED, detail=FROM_LABEL_PHOTO if from_label_photo else None)
         self._orders.save(order)
         return order
 
@@ -70,10 +74,20 @@ class AddPanel:
     def __init__(self, orders: OrderRepository):
         self._orders = orders
 
-    def execute(self, order_no: str, number: int, *, user: str, expected_version: int | None = None) -> None:
+    def execute(
+        self,
+        order_no: str,
+        number: int,
+        *,
+        user: str,
+        expected_version: int | None = None,
+        from_label_photo: bool = False,
+    ) -> None:
         order = get_order(self._orders, order_no, expected_version)
         order.add_panel(number)
-        order.record(user, Action.PANEL_ADDED, panel_number=number)
+        order.record(
+            user, Action.PANEL_ADDED, panel_number=number, detail=FROM_LABEL_PHOTO if from_label_photo else None
+        )
         self._orders.save(order)
 
 

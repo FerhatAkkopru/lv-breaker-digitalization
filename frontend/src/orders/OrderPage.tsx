@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { iconPen, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
-import { IxButton, IxEmptyState, IxIconButton, IxNumberInput, IxSpinner } from '@siemens/ix-react'
+import { IxButton, IxEmptyState, IxIconButton, IxSpinner } from '@siemens/ix-react'
 import type { Device, DeviceType, Order, OrderDetails } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
@@ -9,6 +9,7 @@ import HistoryList from '../common/HistoryList'
 import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
+import AddPanelForm from './AddPanelForm'
 import DeleteOrderRow from './DeleteOrderRow'
 import { deviceTitle } from './labels'
 import OrderDetailsForm from './OrderDetailsForm'
@@ -37,13 +38,17 @@ function deleteBlocker(order: Order): string | null {
   return null
 }
 
+type NewPanel = { number: number; fromLabelPhoto: boolean }
+
 export default function OrderPage() {
   const { orderNo = '' } = useParams()
   const { hash } = useLocation()
   const navigate = useNavigate()
   const order = useOrder(orderNo)
 
-  const addPanel = useOrderChange(orderNo, (api, etag, number: number) => api.addPanel(orderNo, etag, number))
+  const addPanel = useOrderChange(orderNo, (api, etag, panel: NewPanel) =>
+    api.addPanel(orderNo, etag, panel.number, panel.fromLabelPhoto),
+  )
   const markEmpty = useOrderChange(orderNo, (api, etag, number: number) => api.markPanelEmpty(orderNo, etag, number))
   const addDevice = useOrderChange(orderNo, (api, etag, { panel, type }: { panel: number; type: DeviceType }) =>
     api.addDevice(orderNo, etag, panel, type),
@@ -61,7 +66,6 @@ export default function OrderPage() {
   const [editing, setEditing] = useState(false)
   const [askingDelete, setAskingDelete] = useState(false)
   const [reportError, setReportError] = useState<unknown>(null)
-  const [panelNumber, setPanelNumber] = useState<number | undefined>(undefined)
 
   const data = order.data?.data
 
@@ -190,35 +194,16 @@ export default function OrderPage() {
               />
             )}
             {addingPanel && (
-              <form
-                className="inline-form"
-                onSubmit={(event) => {
-                  event.preventDefault()
+              <AddPanelForm
+                orderNo={orderNo}
+                nextPanel={nextPanel}
+                busy={busy}
+                onCancel={() => setAddingPanel(false)}
+                onAdd={(number, fromLabelPhoto) => {
                   changes.forEach((other) => other.reset())
-                  addPanel.mutate(panelNumber ?? nextPanel, {
-                    onSuccess: () => {
-                      setAddingPanel(false)
-                      setPanelNumber(undefined)
-                    },
-                  })
+                  addPanel.mutate({ number, fromLabelPhoto }, { onSuccess: () => setAddingPanel(false) })
                 }}
-              >
-                <IxNumberInput
-                  label="Panel number"
-                  min={1}
-                  max={9999}
-                  value={panelNumber ?? nextPanel}
-                  onValueChange={(event) => setPanelNumber(event.detail ?? undefined)}
-                />
-                <div className="inline-form__actions">
-                  <IxButton variant="subtle-primary" type="button" onClick={() => setAddingPanel(false)}>
-                    Cancel
-                  </IxButton>
-                  <IxButton type="submit" disabled={busy}>
-                    Add panel
-                  </IxButton>
-                </div>
-              </form>
+              />
             )}
 
             {data.panels.length === 0 && !addingPanel && (
@@ -226,7 +211,7 @@ export default function OrderPage() {
                 header="No panels yet"
                 description="Add the panels of this order, then their devices."
                 action={`Add panel ${nextPanel}`}
-                onActionClick={() => start(addPanel, nextPanel)}
+                onActionClick={() => start(addPanel, { number: nextPanel, fromLabelPhoto: false })}
               />
             )}
 

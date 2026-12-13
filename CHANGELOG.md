@@ -14,6 +14,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   on a device label) and the panel number after "TEK H. PANO", with the same turning and look-alike fixes as
   device labels; a sample panel label with made-up values (`docs/images/sample-panel-label.jpg`, drawn by
   `experiments/samples/make_panel_label.py`) as the brief asks
+- **Read from photo** in the new order and new panel forms fills in the order and panel number from a panel
+  label photo, marks doubtful numbers, warns when the label is of another order; the history notes a number
+  kept as read
 - `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
   the person asked) while the request waits; nothing is stored, each value says whether it was read reliably
 - The evaluation script tries another confidence threshold with `--threshold`

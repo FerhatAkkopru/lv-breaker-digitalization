@@ -79,7 +79,9 @@ def list_orders(services: ServicesDep, user: CurrentUser) -> list[schemas.OrderS
 def create_order(
     body: schemas.CreateOrderRequest, services: ServicesDep, user: CurrentUser, response: Response
 ) -> schemas.OrderResponse:
-    order = services.create_order.execute(body.order_no, body.customer, body.cubicle_type, user=user)
+    order = services.create_order.execute(
+        body.order_no, body.customer, body.cubicle_type, user=user, from_label_photo=body.from_label_photo
+    )
     response.headers["Location"] = f"/api/orders/{order.order_no}"
     return _order(response, order)
 
@@ -188,7 +190,9 @@ def add_panel(
     version: ExpectedVersion,
     response: Response,
 ) -> schemas.OrderResponse:
-    services.add_panel.execute(order_no, body.number, user=user, expected_version=version)
+    services.add_panel.execute(
+        order_no, body.number, user=user, expected_version=version, from_label_photo=body.from_label_photo
+    )
     return _current(services, response, order_no)
 
 

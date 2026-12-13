@@ -1405,3 +1405,25 @@ h3 {
     max-width: calc(100% - 5rem);
   }
 }
+
+/* "Read from photo" in the order and panel forms */
+.read-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: 100%;
+}
+
+.read-label__tip {
+  color: var(--theme-color-soft-text);
+  font-size: 0.875rem;
+}
+
+.read-label ix-message-bar {
+  width: 100%;
+}
+
+.read-label__other-order {
+  width: 100%;
+}

@@ -95,6 +95,16 @@ to **needs review**; when no other reading is left, the old value is offered in 
 label and save again. The history line of the removal names these fields. Typed values and "not on the label"
 are a person's own words, not a reading, so they stay.
 
+## The panel label
+
+A photo of the panel label (SIVACON: order number top left, *TEK H. PANO* the panel number) fills in the
+order and panel forms. The API reads it while the person waits, with the same rules for turning and
+look-alike characters; the photo is not stored. Each number is either read surely (same threshold as device
+fields, nothing changed) or marked for the person to compare with the label. The order number must have 10
+digits; next to *ORDER NUMBER* / *SİPARİŞ* or starting with 7024 it wins over other 10-digit numbers. The
+panel number is the value right of *TEK H. PANO*, with its own confidence. The form stays the review: what is
+saved is what the person kept, and the history says when that was the number as read.
+
 ## Second opinion from a vision LLM
 
 After a device's last photo is read, every field still in doubt that OCR did find is sent to a vision LLM

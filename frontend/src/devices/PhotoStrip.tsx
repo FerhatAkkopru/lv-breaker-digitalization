@@ -175,7 +175,8 @@ export default function PhotoStrip({
       {chosen.length > 0 && (
         <div className="upload-tray" role="group" aria-label="Photos to upload">
           <p className="small">
-            Turn a photo until its label reads upright, then upload. Upright photos are read faster.
+            Turn a photo until its label reads upright, then upload. Upright photos are read faster; labels taken
+            close up and straight are read more surely.
           </p>
           <div className="upload-tray__row">
             {chosen.map((photo, index) => (

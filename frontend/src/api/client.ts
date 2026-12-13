@@ -25,6 +25,8 @@ export type Reading = Schemas['ReadingResponse']
 export type DeviceWarning = Schemas['DeviceWarningResponse']
 export type DeviceMatch = Schemas['DeviceMatchResponse']
 export type HistoryEntry = Schemas['HistoryEntryResponse']
+export type PanelLabel = Schemas['PanelLabelResponse']
+export type LabelValue = Schemas['LabelValueResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
 type ConfirmField = Schemas['ConfirmFieldRequest']
 
@@ -131,8 +133,19 @@ export function createApi(user: string) {
     // Every change below sends the ETag of the order the user is looking at and gets the whole,
     // updated order back with its new ETag.
 
-    addPanel: (orderNo: string, etag: string, number: number) =>
-      request<Order>('POST', `${orderPath(orderNo)}/panels`, { body: { number }, ifMatch: etag }),
+    /** fromLabelPhoto: the number is the one read from a panel label photo, so the history says so. */
+    addPanel: (orderNo: string, etag: string, number: number, fromLabelPhoto = false) =>
+      request<Order>('POST', `${orderPath(orderNo)}/panels`, {
+        body: { number, from_label_photo: fromLabelPhoto },
+        ifMatch: etag,
+      }),
+
+    /** Reads the order and panel number from a panel label photo while waiting (a few seconds); stores nothing. */
+    readPanelLabel: (photo: File) => {
+      const form = new FormData()
+      form.append('file', photo)
+      return request<PanelLabel>('POST', '/api/panel-labels/read', { body: form })
+    },
 
     /** Removes a panel with its devices, their photos and readings (409 while one is approved or busy). */
     /** Corrects the customer or the cubicle type; the order number cannot change. */

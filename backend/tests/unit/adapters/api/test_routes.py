@@ -423,6 +423,22 @@ def test_a_panel_label_photo_fills_in_the_order_and_panel_number_without_being_s
     assert client.post("/api/panel-labels/read", files=files).status_code == 401  # signed in only
 
 
+def test_the_history_says_when_a_number_was_kept_as_read_from_a_panel_label(client):
+    created = client.post("/api/orders", json={"order_no": ORDER, "from_label_photo": True}, headers=ALI)
+    with_panel = client.post(
+        f"/api/orders/{ORDER}/panels",
+        json={"number": 12, "from_label_photo": True},
+        headers=as_ali(created.headers["ETag"]),
+    )
+    client.post(f"/api/orders/{ORDER}/panels", json={"number": 13}, headers=as_ali(with_panel.headers["ETag"]))
+
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI).json()
+
+    details = {(entry["action"], entry.get("panel_number")): entry["detail"] for entry in history}
+    read = "number read from a photo of the panel label"
+    assert details == {("order_created", None): read, ("panel_added", 12): read, ("panel_added", 13): None}
+
+
 def test_without_ocr_the_api_says_it_does_not_read_panel_labels(client):
     no_ocr = Client(create_app(replace(client.services, read_panel_label=None)))
 

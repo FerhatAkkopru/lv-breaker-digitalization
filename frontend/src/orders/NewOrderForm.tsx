@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { IxButton, IxInput } from '@siemens/ix-react'
+import type { LabelValue } from '../api/client'
 import ErrorBar from '../common/ErrorBar'
 import { useCreateOrder } from './queries'
+import ReadFromLabel from './ReadFromLabel'
+import { readNote } from './readNote'
 
 const ORDER_NO = /^\d{10}$/ // the backend checks this too; here it only gives early feedback
 
@@ -10,20 +13,34 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
   const [orderNo, setOrderNo] = useState('')
   const [customer, setCustomer] = useState('')
   const [cubicleType, setCubicleType] = useState('')
+  const [read, setRead] = useState<LabelValue | null>(null) // the order number read from a label photo
 
   const orderNoOk = ORDER_NO.test(orderNo.trim())
+  const note = readNote(read, orderNo)
+  const keptAsRead = read !== null && read.value === orderNo.trim()
 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!orderNoOk) return
     createOrder.mutate(
-      { order_no: orderNo.trim(), customer: customer.trim(), cubicle_type: cubicleType.trim() },
+      {
+        order_no: orderNo.trim(),
+        customer: customer.trim(),
+        cubicle_type: cubicleType.trim(),
+        from_label_photo: keptAsRead,
+      },
       { onSuccess: (created) => onDone(created.data.order_no) },
     )
   }
 
   return (
     <form className="inline-form new-order" onSubmit={submit}>
+      <ReadFromLabel
+        onRead={(label) => {
+          setRead(label.order_no ?? null)
+          if (label.order_no) setOrderNo(label.order_no.value)
+        }}
+      />
       <div className="new-order__fields">
         <IxInput
           label="Order number"
@@ -32,7 +49,8 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
           placeholder="10 digits"
           helperText="10 digits, as on the panel label"
           invalidText="An order number has 10 digits."
-          className={orderNo && !orderNoOk ? 'ix-invalid' : undefined}
+          {...note}
+          className={orderNo && !orderNoOk ? 'ix-invalid' : note.className}
           onValueChange={(event) => setOrderNo(event.detail)}
         />
         <IxInput label="Customer" value={customer} onValueChange={(event) => setCustomer(event.detail)} />

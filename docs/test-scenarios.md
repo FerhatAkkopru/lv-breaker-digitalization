@@ -38,6 +38,10 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 2.7 | Pen next to **+ Panel**: change the customer, **Save** | The new customer under the title; history: "corrected the order: customer: …"; the order number cannot be edited | |
 | 2.8 | New order `1234567899`, then its bin icon; type `123` | **Delete order** stays off until the whole number is typed | |
 | 2.9 | Type `1234567899`, **Delete order** | Back on the order list, the order is gone | |
+| 2.10 | **New order** → **Read from photo** with `docs/images/sample-panel-label.jpg` | After a few seconds the order number is `7024012345`, *Read from the label photo*; history after creating: "…: number read from a photo of the panel label" | |
+| 2.11 | In that order **+ Panel** → **Read from photo**, same photo | Panel number `12`; if marked orange, check it against the photo; no warning about another order | |
+| 2.12 | In order `1234567890` **+ Panel** → **Read from photo**, same photo | Warning: the label is of order 7024012345 | |
+| 2.13 | **Read from photo** with a photo of a breaker | "No order or panel number could be read"; the fields stay as they were | |
 
 ## 3. Photos and reading
 

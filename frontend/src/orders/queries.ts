@@ -136,3 +136,9 @@ export function useDeviceSearch(text: string) {
     staleTime: 10_000,
   })
 }
+
+/** Reads a panel label photo to fill in a form; nothing is stored, so no query needs refreshing. */
+export function useReadPanelLabel() {
+  const api = useApi()
+  return useMutation({ mutationFn: (photo: File) => api.readPanelLabel(photo).then((read) => read.data) })
+}

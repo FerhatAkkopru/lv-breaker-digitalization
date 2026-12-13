@@ -15,7 +15,11 @@ orders by number, customer or cubicle type. From three characters on, the search
 in every order by ID number, MLFB or yellow label, e.g. `789012` finds the breaker with ID `OE/123456789012` and
 tells you its order, panel and position.
 
-**New order** asks for the 10-digit order number, the customer and the cubicle type.
+**New order** asks for the 10-digit order number, the customer and the cubicle type. **Read from photo** fills
+in the order number from a photo of the panel label (a few seconds; the photo is not kept). A number read
+surely shows *Read from the label photo*; a doubtful one is marked in orange: compare it with the label before
+creating the order. **+ Panel** reads the panel number the same way, and warns when the label is of another
+order. The history notes a number kept as it was read.
 
 On the order page, the pen next to **+ Panel** corrects the customer or the cubicle type. The order number
 cannot change; an order created with a wrong number is deleted with the bin icon next to it and created again.

@@ -109,6 +109,29 @@ export interface paths {
         patch: operations["edit_order_api_orders__order_no__patch"];
         trace?: never;
     };
+    "/api/panel-labels/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Panel Label
+         * @description Read the order number and the panel number from a panel's label, to fill in a form; nothing is stored.
+         *
+         *     Each value says whether it was read reliably; the others are for a person to check. Takes a few seconds:
+         *     the photo is read while the request waits (the first one also loads the OCR models).
+         */
+        post: operations["read_panel_label_api_panel_labels_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_no}/history": {
         parameters: {
             query?: never;
@@ -453,6 +476,26 @@ export interface components {
         AddPanelRequest: {
             /** Number */
             number: number;
+            /**
+             * From Label Photo
+             * @default false
+             */
+            from_label_photo: boolean;
+        };
+        /** Body_read_panel_label_api_panel_labels_read_post */
+        Body_read_panel_label_api_panel_labels_read_post: {
+            /**
+             * File
+             * Format: binary
+             * @description one photo of a panel's label
+             */
+            file: string;
+            /**
+             * Turn
+             * @description quarter turns clockwise to stand it upright
+             * @default 0
+             */
+            turn: number;
         };
         /** Body_upload_photos_api_orders__order_no__devices__device_id__photos_post */
         Body_upload_photos_api_orders__order_no__devices__device_id__photos_post: {
@@ -491,6 +534,11 @@ export interface components {
              * @default
              */
             cubicle_type: string;
+            /**
+             * From Label Photo
+             * @default false
+             */
+            from_label_photo: boolean;
         };
         /** CreatedDeviceResponse */
         CreatedDeviceResponse: {
@@ -630,6 +678,17 @@ export interface components {
             /** Detail */
             detail: string | null;
         };
+        /** LabelValueResponse */
+        LabelValueResponse: {
+            /** Value */
+            value: string;
+            /** Confidence */
+            confidence: number;
+            /** Corrected */
+            corrected: boolean;
+            /** Reliable */
+            reliable: boolean;
+        };
         /** MeResponse */
         MeResponse: {
             /** Name */
@@ -674,6 +733,14 @@ export interface components {
             last_changed_by: string | null;
             /** Last Changed At */
             last_changed_at: string | null;
+        };
+        /**
+         * PanelLabelResponse
+         * @description What a panel's label says; null where nothing fitting was read. Nothing is stored.
+         */
+        PanelLabelResponse: {
+            order_no: components["schemas"]["LabelValueResponse"] | null;
+            panel_number: components["schemas"]["LabelValueResponse"] | null;
         };
         /** PanelResponse */
         PanelResponse: {
@@ -1039,6 +1106,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_panel_label_api_panel_labels_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_read_panel_label_api_panel_labels_read_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelLabelResponse"];
                 };
             };
             /** @description Invalid request or value */
