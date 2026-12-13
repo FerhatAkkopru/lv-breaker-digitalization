@@ -130,7 +130,8 @@ app's own styles use only theme tokens (plus a light petrol tint in the light th
 **Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail, after one
 more question. The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
 decided again from the readings left, so a conflict caused by the wrong photo goes with it. A value a person
-confirmed stays: it was their decision, not a reading. A photo still being read cannot be removed (its
+confirmed stays, unless they took it from a reading of that photo alone: then it goes back to review (the
+value waits in the input to be checked), and the history says which field. A photo still being read cannot be removed (its
 readings would come back), and neither can a photo of an approved device. The record is saved before the file
 is deleted, so a failure can leave a file without a record, never a record without its file.
 
@@ -140,20 +141,24 @@ not at all. An approved breaker is someone's checked work, so it must be reopene
 photos are still being read (or whose LLM answer is awaited) is refused, because the worker could still write
 to it. The breakers of a panel are numbered by position, so "Circuit breaker 2" becomes 1 when the first goes.
 
+**Taking a decision back:** a value chosen by mistake can be taken back (**Undo choice**); the field is decided
+from its readings again (`DELETE .../fields/{name}/confirmation`).
+
 **History:** every change writes a line saying who did what and when: photos uploaded, read or removed,
-values confirmed (with the value), approvals, removals and report downloads. The line is written in the same
+values confirmed (with the value) or taken back, approvals, removals and report downloads. The line is written in the same
 transaction as the change, so the history and the order can never disagree, and it is never edited. A removed
-breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle.
+breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle; on the order
+page each line names its breaker.
 
 **Search:** besides filtering the order list, the search box finds breakers in every order by part of their
 ID number, MLFB or yellow label ("which panel holds ...500176?"), from three characters on. Only decided
 values are searched, not readings nobody kept; `%` and `_` are searched as they are.
 
-**Warnings about a breaker as a whole:** two checks that no single field can make. Different ID numbers (or
-MLFBs) on different photos mean a photo of another breaker probably got in; the warning names the photos. A
-rated current that does not match the MLFB (`3WA1110` stands for 1000 A) means one of the two was misread.
-They do not block approval. The rated current must also be one the 3WA is built for (630 A to 6300 A), so a
-misread `1008A` goes to a person.
+**Photos of another breaker:** a check no single field can make. Different ID numbers (or MLFBs) read on
+different photos mean a photo of another breaker probably got in; a warning names the photos, and removing the
+wrong one removes the conflict. It does not block approval. The app reads and records what is on the label; it
+does not check values against the product catalog (e.g. whether the rated current matches the MLFB), since
+the brief does not ask for it.
 
 **Customer report:** the order's list is made in the customer's own format (the "PL" sheet): a header with
 order, customer, cubicle type and who checked it, then pages of seven panel blocks. A block is one breaker:
@@ -186,8 +191,7 @@ with oneDNN turned on (Paddle issue #77340, fixed but not released yet), so oneD
 **Data privacy:** Company photos and documents are never committed to this repository.
 Tests, examples and this README use made-up order, ID and serial numbers.
 
-**Assumptions to confirm:** the MLFB block lengths and option codes, the rated currents and their codes in
-the MLFB match the Siemens 3WA catalog.
+**Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog.
 The ID number (`OE/` + 12 digits), the order number (10 digits) and the yellow label format come from
 the sample photos only. A value that doesn't match is not dropped: it goes to the user, who can still
 confirm it with a warning.

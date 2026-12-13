@@ -14,13 +14,13 @@ from app.core.domain.errors import (
     OrderAlreadyExists,
     OrderNotFound,
 )
-from app.core.domain.fields import Source
+from app.core.domain.fields import FieldStatus, Source
 from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty, RemoveDevice
-from app.core.use_cases.device_photos import AddDevicePhotos
+from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto
 from app.core.use_cases.read_photo import ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.view_orders import GetHistory, SearchDevices
 from tests.unit.core.fakes import (
     FakeOcrReader,
@@ -236,3 +236,30 @@ def test_every_change_leaves_a_line_in_the_history_newest_first():
     assert [e.action for e in GetHistory(orders).execute(ORDER_NO, device_id)] == [
         Action.DEVICE_REMOVED, Action.FIELD_CONFIRMED, Action.DEVICE_ADDED
     ]
+
+
+def test_a_decision_taken_back_is_recorded_and_the_reading_decides_again(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", "OE/210987654321", "ayse")  # chosen by mistake
+
+    UndoFieldConfirmation(orders).execute(ORDER_NO, device_id, "id_no", user="ayse")
+
+    field = orders.get(ORDER_NO).device(device_id).fields["id_no"]
+    assert (field.value, field.status, field.confirmed_by) == (VALUES["id_no"], FieldStatus.READY, None)
+    latest = GetHistory(orders).execute(ORDER_NO)[0]
+    assert (latest.user, latest.action, latest.detail) == ("ayse", Action.FIELD_UNDONE, "ID number")
+
+
+def test_removing_the_photo_a_choice_rested_on_says_which_decision_to_check_again(orders, storage):
+    device_id, device = read(orders, storage, STRONG_OCR)
+    front = device.photos[0].id
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", VALUES["id_no"], "ali")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], "ali")  # from the side photo
+
+    RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front, user="ali")
+
+    fields = orders.get(ORDER_NO).device(device_id).fields
+    assert (fields["id_no"].status, fields["id_no"].value) == (FieldStatus.NEEDS_REVIEW, VALUES["id_no"])
+    assert fields["mlfb"].status is FieldStatus.CONFIRMED
+    latest = GetHistory(orders).execute(ORDER_NO)[0]
+    assert (latest.action, latest.detail) == (Action.PHOTO_REMOVED, "photo 1; decision to check again: ID number")

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from app.core.domain.entities import Device, Photo, PhotoStatus
 from app.core.domain.errors import DeviceAlreadyApproved
-from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD
+from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, FieldStatus
 from app.core.domain.history import Action
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.photo_storage import PhotoStorage
@@ -89,9 +89,14 @@ class RemovePhoto:
     ) -> None:
         order = get_order(self._orders, order_no, expected_version)
         device = order.device(device_id)
-        label = photo_label(device, photo_id)
+        detail = photo_label(device, photo_id)
+        before = _confirmed(device)
         photo = device.remove_photo(photo_id, threshold=self._threshold)
-        order.record(user, Action.PHOTO_REMOVED, device_id=device_id, detail=label)
+        # a decision that rested on this photo alone goes back to a person; say which, so it can be found
+        if undone := before - _confirmed(device):
+            labels = [field.spec.label for name, field in device.fields.items() if name in undone]
+            detail += f"; decision to check again: {', '.join(labels)}"
+        order.record(user, Action.PHOTO_REMOVED, device_id=device_id, detail=detail)
         self._orders.save(order)
         # The record goes first: if deleting the file fails, a file without a record is left, never a
         # record pointing at a missing file. The file holds a label photo, so a failure is logged.
@@ -99,6 +104,10 @@ class RemovePhoto:
             self._storage.delete(photo.stored_name)
         except Exception:  # noqa: BLE001 - the removal itself is saved; only the file stays behind
             log.warning("could not delete the file of removed photo %s", photo_id)
+
+
+def _confirmed(device: Device) -> set[str]:
+    return {name for name, field in device.fields.items() if field.status is FieldStatus.CONFIRMED}
 
 
 def photo_label(device: Device, photo_id: UUID) -> str:

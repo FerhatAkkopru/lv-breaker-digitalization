@@ -43,7 +43,7 @@ from app.core.use_cases.manage_orders import (
 )
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 from app.settings import Settings
@@ -78,6 +78,7 @@ def build_services(settings: Settings) -> Services:
         retry_photo_reading=RetryPhotoReading(orders),
         remove_photo=RemovePhoto(orders, photos, settings.ocr_confidence_threshold),
         confirm_field=ConfirmField(orders),
+        undo_field_confirmation=UndoFieldConfirmation(orders, settings.ocr_confidence_threshold),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),

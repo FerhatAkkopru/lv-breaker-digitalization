@@ -18,7 +18,7 @@ from app.core.use_cases.manage_orders import (
     RemoveDevice,
     RemovePanel,
 )
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 
@@ -41,6 +41,7 @@ class Services:
     retry_photo_reading: RetryPhotoReading
     remove_photo: RemovePhoto
     confirm_field: ConfirmField
+    undo_field_confirmation: UndoFieldConfirmation
     approve_device: ApproveDevice
     reopen_device: ReopenDevice
     make_report: MakeReport

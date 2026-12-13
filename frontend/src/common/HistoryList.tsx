@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { iconChevronDownSmall, iconChevronRightSmall } from '@siemens/ix-icons/icons'
+import { Link } from 'react-router'
 import { IxIcon, IxSpinner } from '@siemens/ix-react'
 import type { HistoryEntry } from '../api/client'
 import { useHistory } from '../orders/queries'
@@ -21,6 +22,7 @@ const SAID: Record<HistoryEntry['action'], (panel: string) => string> = {
   photo_removed: () => 'removed a photo',
   second_opinion: () => 'asked the LLM',
   field_confirmed: () => 'confirmed',
+  field_undone: () => 'took back the decision on',
   device_approved: () => 'approved a breaker',
   device_reopened: () => 'reopened a breaker',
   report_downloaded: () => 'downloaded the report',
@@ -37,10 +39,15 @@ interface Props {
   /** The version of the order on screen: a new version asks for the history again. */
   version: number | undefined
   deviceId?: string
+  /**
+   * On the order's history: the name of each device still in the order, by id, so every line about a device
+   * says which one. Lines about a device that was removed since say so.
+   */
+  devices?: Map<string, string>
 }
 
 /** Who did what, newest first, behind a toggle so it stays out of the way until someone asks. */
-export default function HistoryList({ orderNo, version, deviceId }: Props) {
+export default function HistoryList({ orderNo, version, deviceId, devices }: Props) {
   const [open, setOpen] = useState(false)
   const history = useHistory(orderNo, version, deviceId, open)
 
@@ -65,6 +72,9 @@ export default function HistoryList({ orderNo, version, deviceId }: Props) {
                   <span>
                     <strong>{entry.user === READER ? 'Automatic reading' : entry.user}</strong> {sentence(entry)}
                   </span>
+                  {devices && entry.device_id && (
+                    <Where orderNo={orderNo} deviceId={entry.device_id} devices={devices} />
+                  )}
                 </li>
               ))}
             </ol>
@@ -72,5 +82,15 @@ export default function HistoryList({ orderNo, version, deviceId }: Props) {
         </>
       )}
     </section>
+  )
+}
+
+function Where({ orderNo, deviceId, devices }: { orderNo: string; deviceId: string; devices: Map<string, string> }) {
+  const name = devices.get(deviceId)
+  if (!name) return <span className="history__where muted">removed breaker</span>
+  return (
+    <Link className="history__where" to={`/orders/${orderNo}/devices/${deviceId}`}>
+      {name}
+    </Link>
   )
 }

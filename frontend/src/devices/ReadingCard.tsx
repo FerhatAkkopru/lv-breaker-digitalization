@@ -1,4 +1,4 @@
-import { iconPen } from '@siemens/ix-icons/icons'
+import { iconPen, iconUndo } from '@siemens/ix-icons/icons'
 import { IxButton, IxIconButton } from '@siemens/ix-react'
 import type { Reading } from '../api/client'
 import AuthImage from '../common/AuthImage'
@@ -10,8 +10,10 @@ const SOURCE_NAME = { ocr: 'OCR', llm: 'LLM' } as const
 export interface CardActions {
   onUse: () => void
   onEdit: () => void
+  /** Takes the person's choice back. */
+  onUndo: () => void
   busy: boolean
-  /** The person already confirmed exactly this value; choosing it again would change nothing. */
+  /** The person already confirmed exactly this value: its button takes the choice back instead. */
   chosen: boolean
   /** The suggested value: its button is the one primary action of the panel. */
   suggested: boolean
@@ -77,13 +79,19 @@ export default function ReadingCard({ group, photoNumber, onZoom, actions }: Pro
 
       {actions && (
         <div className="reading-card__actions">
-          <IxButton
-            variant={actions.suggested ? 'primary' : 'secondary'}
-            disabled={actions.busy || actions.chosen}
-            onClick={actions.onUse}
-          >
-            {actions.chosen ? 'Chosen' : 'Use this value'}
-          </IxButton>
+          {actions.chosen ? (
+            <IxButton variant="secondary" icon={iconUndo} disabled={actions.busy} onClick={actions.onUndo}>
+              Undo choice
+            </IxButton>
+          ) : (
+            <IxButton
+              variant={actions.suggested ? 'primary' : 'secondary'}
+              disabled={actions.busy}
+              onClick={actions.onUse}
+            >
+              Use this value
+            </IxButton>
+          )}
           <IxIconButton
             icon={iconPen}
             variant="subtle-tertiary"

@@ -273,6 +273,21 @@ def confirm_field(
     return _current(services, response, order_no)
 
 
+@router.delete("/orders/{order_no}/devices/{device_id}/fields/{field_name}/confirmation", tags=["review"])
+def undo_field_confirmation(
+    order_no: str,
+    device_id: UUID,
+    field_name: str,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Take a person's decision on a field back; the field is decided from its readings again."""
+    services.undo_field_confirmation.execute(order_no, device_id, field_name, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
 @router.post("/orders/{order_no}/devices/{device_id}/approve", tags=["review"])
 def approve_device(
     order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response

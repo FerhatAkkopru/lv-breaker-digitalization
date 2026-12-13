@@ -2,15 +2,29 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxNumberInput, IxSpinner } from '@siemens/ix-react'
+import type { Order } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import HistoryList from '../common/HistoryList'
 import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
+import { DEVICE_TYPE_LABEL } from './labels'
 import PanelCard from './PanelCard'
 import ReportMenu from './ReportMenu'
 import { useOrder, useOrderChange } from './queries'
+
+/** What each device of the order is called on screen, e.g. "Panel 1 · Circuit breaker 2". */
+function deviceNames(order: Order): Map<string, string> {
+  return new Map(
+    order.panels.flatMap((panel) =>
+      panel.devices.map(
+        (device, index) =>
+          [device.id, `Panel ${panel.number} · ${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}`] as const,
+      ),
+    ),
+  )
+}
 
 export default function OrderPage() {
   const { orderNo = '' } = useParams()
@@ -163,7 +177,7 @@ export default function OrderPage() {
                 onRemove={() => start(removePanel, panel.number)}
               />
             ))}
-            <HistoryList orderNo={orderNo} version={data.version} />
+            <HistoryList orderNo={orderNo} version={data.version} devices={deviceNames(data)} />
           </>
         )}
       </div>

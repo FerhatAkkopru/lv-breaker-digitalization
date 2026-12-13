@@ -54,11 +54,14 @@ export default function DevicePage() {
   const confirm = useOrderChange(orderNo, (api, etag, input: Decision & { field: string }) =>
     api.confirmField(orderNo, etag, deviceId, input.field, input.value, input.acceptInvalidFormat),
   )
+  const undo = useOrderChange(orderNo, (api, etag, field: string) =>
+    api.undoConfirmation(orderNo, etag, deviceId, field),
+  )
   const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
   const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
   const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
   const removeDevice = useOrderChange(orderNo, (api, etag) => api.removeDevice(orderNo, etag, deviceId))
-  const changes = [upload, retry, remove, confirm, approve, reopen, askAgain, removeDevice]
+  const changes = [upload, retry, remove, confirm, undo, approve, reopen, askAgain, removeDevice]
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
@@ -207,13 +210,18 @@ export default function DevicePage() {
 
   const review = selectedField && device && (
     <FieldReview
-      key={selectedField.name}
+      // a new start when the field's situation changes, e.g. a decision taken back or a photo removed
+      key={`${selectedField.name}:${selectedField.status}:${selectedField.readings.length}`}
       field={selectedField}
       photos={device.photos}
       editable={device.status === 'draft'}
-      busy={confirm.isPending}
+      busy={confirm.isPending || undo.isPending}
       error={confirm.error}
       onDecide={(decision) => decide(selectedField, decision)}
+      onUndo={() => {
+        resetAll()
+        undo.mutate(selectedField.name)
+      }}
       onDismiss={() => confirm.reset()}
       onOpenPhoto={setViewing}
     />

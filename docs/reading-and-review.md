@@ -11,7 +11,7 @@ sees. The rules are in `backend/app/core/domain` (fields, formats, warnings) and
 | MLFB | `3WA1110-3AE02-1AA0` | 3WA block lengths from the catalog | yes |
 | MLFB options (Z=) | `D80 F40 S08` | letter + two digits, separated by spaces | no |
 | ID number | `OE/123456789012` | `OE/` + 12 digits (from the sample photos) | yes |
-| Rated current (In) | `1000A` | one of 630, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6300 A | yes |
+| Rated current (In) | `1000A` | 3–4 digits and `A` | yes |
 | Yellow label | `-QA1 / -ABC01` | `-QA` + 1–2 digits, ` / -`, 2–4 letters + 2 digits (from the sample photos) | yes |
 
 A value that does not match its format is never dropped: it goes to a person, who can keep it on purpose
@@ -52,6 +52,19 @@ The 0.95 comes from the OCR comparison: a blurred ID read wrongly with 0.92 conf
 When readings disagree, the value shown first is the one that holds the others whole (`D80 F40 S08` before a
 cut-off `S08`), then the most confident one. The field still waits for a person.
 
+## A person's decision
+
+A person can take a reading, correct it, type a value, or say an optional field is not on the label. Once they
+decide, no machine reading changes the field. They can take the decision back (**Undo choice**); the field is
+then decided from its readings again, as if nobody had touched it.
+
+When a photo is removed, every field is decided again without its readings. A person's decision stays, with
+one exception: a value they **took from a reading of that photo, and no other photo shows**. The photo may have
+been removed because it shows another breaker, so the choice rested on wrong evidence. Such a field goes back
+to **needs review**; when no other reading is left, the old value is offered in the input to check against the
+label and save again. The history line of the removal names these fields. Typed values and "not on the label"
+are a person's own words, not a reading, so they stay.
+
 ## Second opinion from a vision LLM
 
 After a device's last photo is read, every field still in doubt that OCR did find is sent to a vision LLM
@@ -67,13 +80,16 @@ again. A missing second opinion never fails a reading.
 
 ## Warnings about a device as a whole
 
-They do not block approval; a person reads them and decides.
+They do not block approval; a person reads them and decides. They use only what was read from the photos,
+no outside knowledge about the product.
 
 - **Photos of more than one breaker:** OCR read different ID numbers (or MLFBs) on different photos, e.g. a
   photo of the neighbouring breaker was uploaded by mistake. The warning names the photos; removing the wrong
   photo removes its readings and the conflict.
-- **Rated current that does not match the MLFB:** the MLFB codes the rated current (`3WA1110` → 1000 A,
-  `3WA1350` → 5000 A). A label read as 2500 A on a `3WA1110` means one of the two is wrong.
+
+The task is to read the values on the label and record them, not to check them against the product
+catalog. A check such as "does the rated current match the MLFB" would need the catalog's rules, which were
+not part of the brief; it is left out on purpose and could be added later as another warning.
 
 ## What a person does
 

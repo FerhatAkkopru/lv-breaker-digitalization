@@ -309,6 +309,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_no}/devices/{device_id}/fields/{field_name}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Field Confirmation
+         * @description Take a person's decision on a field back; the field is decided from its readings again.
+         */
+        delete: operations["undo_field_confirmation_api_orders__order_no__devices__device_id__fields__field_name__confirmation_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_no}/devices/{device_id}/approve": {
         parameters: {
             query?: never;
@@ -408,7 +428,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        Action: "order_created" | "panel_added" | "panel_marked_empty" | "panel_removed" | "device_added" | "device_removed" | "photos_uploaded" | "photo_read" | "photo_failed" | "photo_retried" | "photo_removed" | "second_opinion" | "field_confirmed" | "device_approved" | "device_reopened" | "report_downloaded";
+        Action: "order_created" | "panel_added" | "panel_marked_empty" | "panel_removed" | "device_added" | "device_removed" | "photos_uploaded" | "photo_read" | "photo_failed" | "photo_retried" | "photo_removed" | "second_opinion" | "field_confirmed" | "field_undone" | "device_approved" | "device_reopened" | "report_downloaded";
         /** AddDeviceRequest */
         AddDeviceRequest: {
             device_type: components["schemas"]["DeviceType"];
@@ -523,9 +543,9 @@ export interface components {
         DeviceWarningResponse: {
             /**
              * Code
-             * @enum {string}
+             * @constant
              */
-            code: "mixed_photos" | "rating_mismatch";
+            code: "mixed_photos";
             /** Message */
             message: string;
         };
@@ -1387,6 +1407,50 @@ export interface operations {
                 "application/json": components["schemas"]["ConfirmFieldRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    undo_field_confirmation_api_orders__order_no__devices__device_id__fields__field_name__confirmation_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+                device_id: string;
+                field_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

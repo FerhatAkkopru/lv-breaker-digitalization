@@ -6,6 +6,7 @@ A field never trusts a single source blindly:
   do not count as independent: the engine tends to make the same mistake on both,
 - an LLM reading alone is never enough,
 - the user always has the last word, and once they confirm a value no machine reading changes it.
+  They can take a decision back; the field is then decided from its readings again.
 """
 
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from app.core.domain.device_types import FieldSpec
-from app.core.domain.errors import InvalidFieldValue, MissingRequiredValue
+from app.core.domain.errors import FieldNotConfirmed, InvalidFieldValue, MissingRequiredValue
 
 DEFAULT_CONFIDENCE_THRESHOLD = 0.95
 
@@ -76,19 +77,42 @@ class Field:
     def drop_readings_from(self, photo_id: UUID, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
         """Forget what was read from a removed photo, by OCR and by the LLM, and decide again without it.
 
-        A value a person confirmed stays: it was their decision, not a reading of that photo.
+        A value a person confirmed stays, unless they took it from a reading of that photo that no other
+        photo backs up: the photo may have been removed because it shows another breaker, so the decision
+        goes back to a person. Without other readings the value stays as a suggestion to check.
         """
         kept = [r for r in self.readings if r.photo_id != photo_id]
         if len(kept) == len(self.readings):
             return
+        dropped = {r.value for r in self.readings if r.photo_id == photo_id}
         self.readings = kept
         if self.status is FieldStatus.CONFIRMED:
-            return
+            if self.value is None or self.value not in dropped or self.value in {r.value for r in kept}:
+                return
+            self._forget_decision()
+            if not kept:
+                self.status = FieldStatus.NEEDS_REVIEW  # keeps the value, to check against the label
+                return
         if kept:
             self._decide(threshold)
         else:
             self.value = None
             self.status = FieldStatus.NEEDS_REVIEW
+
+    def undo_confirmation(self, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
+        """Take a person's decision back, e.g. a reading chosen by mistake: the readings decide again."""
+        if self.status is not FieldStatus.CONFIRMED:
+            raise FieldNotConfirmed(self.name)
+        self._forget_decision()
+        if self.readings:
+            self._decide(threshold)
+        else:
+            self.value = None
+            self.status = FieldStatus.NEEDS_REVIEW
+
+    def _forget_decision(self) -> None:
+        self.confirmed_by = None
+        self.format_override = False
 
     def confirm(self, value: str | None, user: str, *, accept_invalid_format: bool = False) -> None:
         value = (value or "").strip() or None

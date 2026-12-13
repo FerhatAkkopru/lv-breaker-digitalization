@@ -10,24 +10,30 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 ### Added
 - History: who did what and when (uploads, readings, decisions with their values, approvals, removals, report
   downloads), written with each change and never edited; `GET /api/orders/{order_no}/history` and a "History"
-  section on the order and breaker pages
+  section on the order and breaker pages; on the order page each line names its breaker
+- Take a decision on a field back (`DELETE .../fields/{name}/confirmation`, **Undo choice** on the chosen card):
+  the field is decided from its readings again
 - Breaker search across all orders by part of the ID number, MLFB or yellow label (`GET /api/devices?q=`),
   shown under the order list
-- Warnings about a breaker as a whole: photos that seem to show more than one breaker, and a rated current
-  that does not match the MLFB
+- A warning when the photos of a breaker seem to show more than one breaker (different IDs or MLFBs on
+  different photos)
 - Frontend container: the built screens behind nginx with the API on the same origin; `make up` now starts
   everything, the screens are on http://localhost:8080
 - `make audit` for known vulnerabilities in the backend and frontend dependencies
 - Documentation in `docs/`: architecture, reading and review, security (OWASP Top 10:2025), user guide
 
 ### Changed
-- The rated current must be one the 3WA is built for (630 A to 6300 A); a misread such as `1008A` goes to a person
 - When readings disagree, a value that holds the others whole is suggested first (`D80 F40 S08` before `S08`)
 - LLM answers get the same character fixes as OCR text (`O` for `0`, a dropped dash) before the format rules
 - `make db-check-migrations` builds the image first, so a new migration is always included
 - The iX components are a separate, long-cached file; images are fetched once and shared between thumbnails,
   cards and viewers
 - OCR results no longer carry an unused copy of each crop; crops are cut from the stored photo when needed
+- Removing a photo takes back a decision that rested on that photo alone (a value read only there): the field
+  goes back to review with the value offered to check, and the history names it. Typed values stay
+
+### Fixed
+- A large crop no longer spills out of its frame on the reading card
 
 ### Security
 - Content-Security-Policy without inline scripts, and `X-Frame-Options`, `nosniff`, `no-referrer`,

@@ -214,6 +214,17 @@ export function createApi(user: string) {
       })
     },
 
+    /**
+     * Takes a person's decision on a field back, e.g. a reading chosen by mistake: the field is decided from
+     * its readings again. Refused with 409 field_not_confirmed when no person decided it.
+     */
+    undoConfirmation: (orderNo: string, etag: string, deviceId: string, fieldName: string) =>
+      request<Order>(
+        'DELETE',
+        `${orderPath(orderNo)}/devices/${deviceId}/fields/${encodeURIComponent(fieldName)}/confirmation`,
+        { ifMatch: etag },
+      ),
+
     /** Refused with 409 while a field still needs review or a photo is still being read. */
     approveDevice: (orderNo: string, etag: string, deviceId: string) =>
       request<Order>('POST', `${orderPath(orderNo)}/devices/${deviceId}/approve`, { ifMatch: etag }),

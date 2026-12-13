@@ -24,6 +24,7 @@ class Action(StrEnum):
     PHOTO_REMOVED = "photo_removed"
     SECOND_OPINION = "second_opinion"
     FIELD_CONFIRMED = "field_confirmed"
+    FIELD_UNDONE = "field_undone"
     DEVICE_APPROVED = "device_approved"
     DEVICE_REOPENED = "device_reopened"
     REPORT_DOWNLOADED = "report_downloaded"

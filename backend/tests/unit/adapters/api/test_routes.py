@@ -31,7 +31,7 @@ from app.core.use_cases.manage_orders import (
     RemovePanel,
 )
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
@@ -96,6 +96,7 @@ def client(tmp_path) -> Client:
         retry_photo_reading=RetryPhotoReading(orders),
         remove_photo=RemovePhoto(orders, photos),
         confirm_field=ConfirmField(orders),
+        undo_field_confirmation=UndoFieldConfirmation(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
@@ -347,6 +348,21 @@ def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
     assert approved.status_code == 200
     assert device_of(approved.json())["status"] == "approved"
     assert approved.json()["is_ready_for_report"]
+
+
+def test_a_decision_on_a_field_can_be_taken_back(client):
+    device_id, etag = order_with_device(client)
+    url = f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no"
+    confirmed = client.put(url, json={"value": "OE/123456789012"}, headers=as_ali(etag))
+
+    undone = client.delete(f"{url}/confirmation", headers=as_ali(confirmed.headers["ETag"]))
+
+    assert undone.status_code == 200
+    id_no = next(f for f in device_of(undone.json())["fields"] if f["name"] == "id_no")
+    assert (id_no["status"], id_no["value"], id_no["confirmed_by"]) == ("needs_review", None, None)
+    again = client.delete(f"{url}/confirmation", headers=as_ali(undone.headers["ETag"]))
+    assert (again.status_code, again.json()["error"]) == (409, "field_not_confirmed")
+    assert client.delete(f"{url}/confirmation", headers=ALI).status_code == 428  # without If-Match
 
 
 def test_value_with_the_wrong_format_needs_explicit_acceptance(client):

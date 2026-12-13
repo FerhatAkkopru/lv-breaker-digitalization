@@ -56,8 +56,12 @@ from (tap a crop to enlarge it, then **Whole photo** for context). Then:
 If a value does not look like the expected format, you are asked whether to keep it anyway. After each
 decision the next open field opens by itself.
 
-Orange bars at the top warn about the breaker as a whole, e.g. *the photos may show more than one breaker*
-(remove the wrong photo) or *the rated current does not match the MLFB* (check both on the label).
+Chose the wrong card? **Undo choice** on that card takes your decision back (for a typed value, **Undo** next to
+"Confirmed"). If you remove the photo a chosen value was read from, and no other photo shows it, the field asks
+for review again: the value waits in the input, check it on the label and **Save**.
+
+An orange bar at the top warns when *the photos may show more than one breaker*: different ID numbers were
+read on different photos. Remove the photo of the other breaker.
 
 ## 6. Approve
 
@@ -73,4 +77,5 @@ are not approved show "ONAY BEKLİYOR" instead of values. The ID cell is green w
 ## 8. History
 
 At the bottom of the order page and of each breaker's page, **History** shows who did what and when: photos
-uploaded and read, values confirmed, approvals, removals and report downloads.
+uploaded and read, values confirmed or taken back, approvals, removals and report downloads. On the order page
+each line names its breaker (*Panel 1 · Circuit breaker 2*, a link to it), or says *removed breaker*.

@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { iconUndo } from '@siemens/ix-icons/icons'
 import { IxButton, IxInput, IxMessageBar } from '@siemens/ix-react'
 import { ApiError, type Field, type Photo, type Reading } from '../api/client'
 import CropViewer from './CropViewer'
@@ -20,6 +21,8 @@ interface Props {
   /** The answer to the last decision on this field, if it failed. */
   error: unknown
   onDecide: (decision: Decision) => void
+  /** Takes the person's decision back; the readings decide the field again. */
+  onUndo: () => void
   /** The person does not keep the refused value: forget the refusal and let them choose again. */
   onDismiss: () => void
   /** Opens a photo of the device large, by its index on the page. */
@@ -30,6 +33,8 @@ interface Props {
 function reviewReason(field: Field): string | null {
   if (field.status !== 'needs_review') return null
   if (field.has_conflict) return 'The readings disagree. Compare the crops and pick the right one.'
+  if (field.readings.length === 0 && field.value)
+    return 'The photo this value was read from was removed. Check it on the label, then save it again.'
   if (field.readings.length === 0) return 'Nothing was read for this field. Type the value from the label.'
   return 'The reading is not certain enough on its own. Check it against the crop.'
 }
@@ -42,14 +47,25 @@ const STATUS_TONE = { confirmed: 'success', ready: 'information', needs_review: 
  * ways to decide: take a reading, correct it, type a value, or say an optional field is not on the label.
  * The format check is the backend's: when it refuses a value, the panel asks whether to keep it anyway.
  */
-export default function FieldReview({ field, photos, editable, busy, error, onDecide, onDismiss, onOpenPhoto }: Props) {
+export default function FieldReview({
+  field,
+  photos,
+  editable,
+  busy,
+  error,
+  onDecide,
+  onUndo,
+  onDismiss,
+  onOpenPhoto,
+}: Props) {
   const groups = groupReadings(field)
   const numbers = new Map(photos.map((photo, index) => [photo.id, index + 1]))
   const photoNumber = (photoId: string | null | undefined) => (photoId ? numbers.get(photoId) : undefined)
   const reason = reviewReason(field)
   const confirmed = field.status === 'confirmed'
 
-  const [draft, setDraft] = useState('')
+  // left without readings, e.g. its photo was removed: the last value is offered to check and save again
+  const [draft, setDraft] = useState(groups.length === 0 && !confirmed ? (field.value ?? '') : '')
   const [typing, setTyping] = useState(groups.length === 0)
   const [lastTried, setLastTried] = useState<string | null>(null)
   const [zoomed, setZoomed] = useState<Reading | null>(null)
@@ -86,6 +102,12 @@ export default function FieldReview({ field, photos, editable, busy, error, onDe
           {confirmed && field.confirmed_by ? ` by ${field.confirmed_by}` : ''}
         </span>
         {!field.required && <span className="tag">optional</span>}
+        {/* a typed value or "not on the label" has no reading card to take it back on */}
+        {editable && confirmed && !groups.some((group) => group.value === field.value) && (
+          <IxButton variant="subtle-tertiary" icon={iconUndo} disabled={busy} onClick={onUndo}>
+            Undo
+          </IxButton>
+        )}
       </header>
 
       <div className="field-review__value">
@@ -135,6 +157,7 @@ export default function FieldReview({ field, photos, editable, busy, error, onDe
                   ? {
                       onUse: () => decide(group.value),
                       onEdit: () => edit(group.value),
+                      onUndo,
                       busy,
                       chosen: confirmed && group.value === field.value,
                       suggested: !confirmed && group.isCurrent,

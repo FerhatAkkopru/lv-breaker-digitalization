@@ -504,7 +504,7 @@ h3 {
 
 .history__item {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
@@ -517,6 +517,20 @@ h3 {
 .history__time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Which breaker a line is about, on the order's history. */
+.history__list .history__where {
+  /* beats iX's a[href] colour: a quiet pointer, not a line of links */
+  justify-self: end;
+  white-space: nowrap;
+  color: var(--si-sys-color-text-secondary);
+  text-decoration: none;
+}
+
+.history__list a.history__where:hover {
+  color: var(--si-sys-color-text-accent);
+  text-decoration: underline;
 }
 
 /* --- order: panels and devices -------------------------------------------------- */
@@ -1103,7 +1117,10 @@ h3 {
 /* Every crop sits in a frame of the same size, so the cards line up whatever was cut out. */
 .crop {
   display: grid;
+  /* a fixed track: a percentage height on the image only holds inside a row of known height */
+  grid-template: 100% / 100%;
   place-items: center;
+  overflow: hidden;
   width: 100%;
   height: 4.5rem;
   padding: 0.25rem;
@@ -1225,6 +1242,10 @@ h3 {
   .history__item {
     grid-template-columns: 1fr;
     gap: 0.125rem;
+  }
+
+  .history__list .history__where {
+    justify-self: start;
   }
 
   .device-grid {

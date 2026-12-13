@@ -120,8 +120,9 @@ class Device:
     def remove_photo(self, photo_id: UUID, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> Photo:
         """Take a photo away, e.g. one of another device or a blurred one, with everything read from it.
 
-        Every field forgets that photo's OCR and LLM readings and is decided again from the rest; values a
-        person confirmed stay. A photo still waiting to be read is refused: the worker may be reading it.
+        Every field forgets that photo's OCR and LLM readings and is decided again from the rest. Values a
+        person confirmed stay, except one taken from that photo alone (see Field.drop_readings_from). A
+        photo still waiting to be read is refused: the worker may be reading it.
         Returns the removed photo, so its file can be deleted too.
         """
         self._ensure_draft()
@@ -146,6 +147,10 @@ class Device:
     ) -> None:
         self._ensure_draft()
         self._field(field_name).confirm(value, user, accept_invalid_format=accept_invalid_format)
+
+    def undo_field_confirmation(self, field_name: str, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
+        self._ensure_draft()
+        self._field(field_name).undo_confirmation(threshold=threshold)
 
     def approve(self, user: str) -> None:
         self._ensure_draft()
