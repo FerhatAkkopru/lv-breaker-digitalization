@@ -279,3 +279,30 @@ def extract_all(lines: list[Line]) -> dict[str, Extraction | None]:
         "in_rating": extract_in_rating(lines),
         "yellow_label": extract_yellow_label(lines),
     }
+
+
+def fit_answer(name: str, text: str) -> str | None:
+    """A value given as plain text (the vision LLM's answer) fitted to the field's format with the same
+    character fixes as OCR text: "3WA1110-3AE02-1AAO" -> "...-1AA0", "-QA1 / ABC01" -> "-QA1 / -ABC01".
+    None if it cannot be made to fit; the caller then keeps the text as it was, for a person to judge."""
+    text = text.strip()
+    if not text:
+        return None
+    if name == "in_rating":
+        match = IN_VALUE.match(compact(text)) or IN_INLINE.search(text.upper())
+        digits = fit_template(match.group(1), "D" * len(match.group(1))) if match else None
+        return f"{digits}A" if digits else None
+    if name == "yellow_label":
+        parts = [part for part in text.split("/") if part.strip()]
+        lines = [Line(part, 1.0, (0, 20 * row, 100, 20 * row + 10)) for row, part in enumerate(parts)]
+        found = extract_yellow_label(lines)
+    elif name == "mlfb_options":
+        prefixed = text if OPTIONS_PREFIX.match(text.upper()) else f"Z= {text}"
+        found = extract_mlfb_options([Line(prefixed, 1.0, (0, 0, 100, 10))])
+    elif name == "mlfb":
+        found = extract_mlfb([Line(text, 1.0, (0, 0, 100, 10))])
+    elif name == "id_no":
+        found = extract_id([Line(text, 1.0, (0, 0, 100, 10))])
+    else:
+        return None
+    return found.value if found else None

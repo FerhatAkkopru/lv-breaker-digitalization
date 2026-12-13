@@ -37,6 +37,7 @@ from pydantic_ai.exceptions import (
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
+from app.adapters.outbound.ocr.breaker_fields import fit_answer
 from app.core.domain.device_types import FieldSpec
 from app.core.ports.vision_reader import VisionUnavailable
 
@@ -97,7 +98,11 @@ class PydanticAiVisionReader:
             log.warning("no second opinion on %s: %s", field.name, type(error).__name__)
             raise VisionUnavailable(_reason(error)) from None
         value = (result.output.value or "").strip()
-        return value or None
+        if not value:
+            return None
+        # The same character fixes as for OCR text (O read for 0, a dropped dash); an answer that does not
+        # fit the format is passed on as it is: the field's rules then leave it to a person.
+        return fit_answer(field.name, value) or value
 
 
 def _reason(error: Exception) -> str:

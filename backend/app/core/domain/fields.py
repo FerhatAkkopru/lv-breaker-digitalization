@@ -107,7 +107,9 @@ class Field:
     def _decide(self, threshold: float) -> None:
         valid = self.valid_readings
         candidates = valid or self.readings
-        best = max(candidates, key=lambda r: r.confidence or 0.0)
+        # A reading that holds another one whole comes first: "D80 F40 S08" over a cut-off "S08",
+        # even if the shorter one was read with a little more confidence.
+        best = max(candidates, key=lambda r: (_covers(r.value, candidates), r.confidence or 0.0))
         self.value = best.value
 
         agreed = len({r.value for r in valid}) == 1
@@ -124,3 +126,9 @@ class Field:
             and reading.confidence >= threshold
             and not reading.corrected
         )
+
+
+def _covers(value: str, readings: list[Reading]) -> int:
+    """How many other values this one contains word for word, e.g. "D80 F40 S08" contains "S08"."""
+    words = set(value.split())
+    return sum(1 for other in {r.value for r in readings} if other != value and set(other.split()) < words)

@@ -60,7 +60,7 @@ def test_valid_in_rating(value):
     assert formats.is_valid_in_rating(value)
 
 
-@pytest.mark.parametrize("value", ["1000", "1000 A", "0630A", "63A", "10000A"])
+@pytest.mark.parametrize("value", ["1000", "1000 A", "0630A", "63A", "10000A", "1008A", "1500A"])
 def test_invalid_in_rating(value):
     assert not formats.is_valid_in_rating(value)
 
@@ -88,3 +88,17 @@ def test_unknown_field_raises():
 
 def test_every_device_type_has_a_spec():
     assert set(DEVICE_TYPES) == set(DeviceType)
+
+
+@pytest.mark.parametrize(
+    ("mlfb", "amperes"),
+    [("3WA1106-2NF32-8AA0", 630), ("3WA1110-3AE02-1AA0", 1000), ("3WA1225-4FE02-0AA0", 2500),
+     ("3WA1350-5FE61-8EA4", 5000), ("3WA1363-5FE61-8EA4", 6300)],
+)
+def test_the_mlfb_codes_the_rated_current(mlfb, amperes):
+    assert formats.rated_current_of_mlfb(mlfb) == amperes
+
+
+@pytest.mark.parametrize("mlfb", ["3WA1199-3AE02-1AA0", "not an mlfb"])
+def test_an_unknown_or_invalid_mlfb_says_no_rated_current(mlfb):
+    assert formats.rated_current_of_mlfb(mlfb) is None

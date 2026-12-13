@@ -137,3 +137,16 @@ def test_a_png_crop_is_sent_as_png():
     PydanticAiVisionReader(model).read_field(b"\x89PNG\r\n\x1a\nfake", CIRCUIT_BREAKER.field("in_rating"))
     images = [p for p in user_parts(seen[0][0]) if isinstance(p, BinaryContent)]
     assert images[0].media_type == "image/png"
+
+
+def test_the_answer_gets_the_same_character_fixes_as_ocr_text():
+    model, _ = answering('{"value": "3WA1110-3AE02-1AAO"}', '{"value": "-QA1 / ABC01"}')
+    reader = PydanticAiVisionReader(model)
+
+    assert reader.read_field(CROP, CIRCUIT_BREAKER.field("mlfb")) == "3WA1110-3AE02-1AA0"
+    assert reader.read_field(CROP, CIRCUIT_BREAKER.field("yellow_label")) == "-QA1 / -ABC01"
+
+
+def test_an_answer_that_cannot_fit_is_passed_on_as_it_is():
+    model, _ = answering('{"value": "OE/12345"}')
+    assert PydanticAiVisionReader(model).read_field(CROP, ID_NO) == "OE/12345"  # the field's rules judge it

@@ -208,3 +208,15 @@ def test_removing_a_photo_without_readings_changes_nothing():
     field.drop_readings_from(PHOTO_B)
 
     assert (len(field.readings), field.status) == (1, FieldStatus.NEEDS_REVIEW)
+
+
+# --- the suggested value -----------------------------------------------------
+
+
+def test_a_reading_that_holds_another_whole_is_suggested_first():
+    field = Field(CIRCUIT_BREAKER.field("mlfb_options"))
+    field.add_reading(Reading("S08", Source.OCR, PHOTO_A, 0.993))  # cut off on one photo
+    field.add_reading(Reading("D80 F40 S08", Source.OCR, PHOTO_B, 0.99))
+
+    assert field.value == "D80 F40 S08"
+    assert field.status is FieldStatus.NEEDS_REVIEW  # still a disagreement: a person decides

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.domain.consistency import device_warnings
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
@@ -94,6 +95,11 @@ class PhotoResponse(BaseModel):
     error: str | None  # why the reader gave up, when status is "failed"
 
 
+class DeviceWarningResponse(BaseModel):
+    code: Literal["mixed_photos", "rating_mismatch"]
+    message: str
+
+
 class DeviceResponse(BaseModel):
     id: UUID
     device_type: DeviceType
@@ -104,6 +110,8 @@ class DeviceResponse(BaseModel):
     fields_needing_review: list[str]
     photos: list[PhotoResponse]
     fields: list[FieldResponse]
+    warnings: list[DeviceWarningResponse]  # e.g. photos of more than one breaker; they do not block approval
+
 
 
 class PanelResponse(BaseModel):
@@ -183,6 +191,7 @@ def device_response(device: Device) -> DeviceResponse:
         status=device.status.value,
         approved_by=device.approved_by,
         second_opinion_error=device.second_opinion_error,
+        warnings=[DeviceWarningResponse(code=w.code, message=w.message) for w in device_warnings(device)],
         second_opinion_pending=device.second_opinion_pending,
         fields_needing_review=device.fields_needing_review,
         photos=[
