@@ -21,7 +21,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   panel of another order (`make_panel_label.py --set`, made-up values)
 - `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
   the person asked) while the request waits, with OCR models the API loads in the background when it starts;
-  nothing is stored. A sideways label is turned only until one number reads (the other is then not on it), each value says whether it was read reliably
+  nothing is stored. A sideways label is read again turned only the way a number found already shows. The panel number
+  after a full-width colon ("：3", as the OCR often reads it) is found too, each value says whether it was read reliably
 - The evaluation script tries another confidence threshold with `--threshold`
 - The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
   found where none is expected, and tries a detection size with `--detection-max-side`

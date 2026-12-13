@@ -77,3 +77,12 @@ def test_the_panel_number_keeps_its_own_confidence_when_its_name_is_read_less_su
     lines = [line("TEK H. PANO", (372, 668, 590, 706), score=0.90), line(": 12", (643, 662, 708, 698), score=0.99)]
 
     assert extract_panel_number(lines).score == 0.99
+
+
+def test_a_single_digit_after_a_full_width_colon_is_the_panel_number():
+    # as the OCR reads the drawn sample labels: the colon comes back full-width before one digit
+    lines = [line("TEK H. PANO", (363, 661, 594, 712), score=0.995), line("：3", (629, 659, 692, 701), score=0.789)]
+
+    found = extract_panel_number(lines)
+
+    assert (found.value, found.score) == ("3", 0.789)

@@ -25,7 +25,8 @@ ORDER_ANCHOR = re.compile(r"ORDER\s*N[UO0]|SIPAR[I1İ]S|AUFTRAG")
 ORDER_PREFIX = "7024"  # every order number seen so far (brief: "7024 ile başlayan numaralar")
 
 PANEL_ANCHOR = re.compile(r"TEK\s*H\s*[.,]?\s*PAN[O0]")  # "TEK H. PANO"; not "TEK H. TIPIK", not "PANO SIRA"
-PANEL_VALUE = re.compile(rf"^\s*[:;.]?\s*([{DIGIT_LIKE}]{{1,3}})(?![0-9A-Z])")
+# The colon before the value is often read as a full-width one ("：3"), mostly before a single digit.
+PANEL_VALUE = re.compile(rf"^\s*[:;.：；]?\s*([{DIGIT_LIKE}]{{1,3}})(?![0-9A-Z])")
 
 
 def _digits(text: str) -> str | None:

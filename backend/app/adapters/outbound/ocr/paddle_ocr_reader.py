@@ -123,28 +123,23 @@ class PaddleOcrReader:
         return self._read_fields(image, lambda lines: field_rules.extract(device_type, lines), wanted)
 
     def read_panel_label(self, image: bytes) -> list[DetectedField]:
-        """The order number and the panel number on a panel's label (or the order number on a device).
+        """The order number and the panel number on a panel's label (or the order number on a device)."""
+        return self._read_fields(image, panel_label_fields.extract_panel_label, wanted=2)
 
-        enough=1: both numbers are on one label, so a number read means the photo is read the right way up;
-        the other one is then not on the photo (often the panel number, e.g. on a device), and turning the
-        photo to look for it again would only cost two more full reads.
-        """
-        return self._read_fields(image, panel_label_fields.extract_panel_label, enough=1)
-
-    def _read_fields(self, image: bytes, extract: Extract, enough: int) -> list[DetectedField]:
-        """enough: how many fields found end the search; with fewer on a photo whose text lies on its side,
-        the photo is read again turned a quarter each way."""
+    def _read_fields(self, image: bytes, extract: Extract, wanted: int) -> list[DetectedField]:
+        """With fewer than `wanted` fields found on a photo whose text lies on its side, the photo is read
+        again turned a quarter: the way a field found already shows, else each way."""
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
         if pixels is None:
             raise InvalidPhoto("could not be decoded for OCR")
 
         turn, lines, found = 0, *self._read_turned(pixels, extract, 0)
-        if len(found) < enough and _mostly_sideways(lines):
-            for other in (1, 3):  # a quarter clockwise, then a quarter counter-clockwise
+        if len(found) < wanted and _mostly_sideways(lines):
+            for other in _turns_to_try(found):
                 other_lines, other_found = self._read_turned(pixels, extract, other)
                 if _better(other_found, found):
                     turn, found = other, other_found
-                if len(found) >= enough:
+                if len(found) == wanted:
                     break
 
         height, width = pixels.shape[:2]
@@ -187,6 +182,23 @@ def _mostly_sideways(lines: list[Line]) -> bool:
     texts = [line for line in lines if len(line.text.strip()) >= 4]
     sideways = [line for line in texts if line.box[3] - line.box[1] > 1.5 * (line.box[2] - line.box[0])]
     return bool(texts) and len(sideways) * 2 >= len(texts)
+
+
+def _turns_to_try(found: dict) -> tuple[int, ...]:
+    """Which quarter turns to read a sideways photo at again.
+
+    PaddleOCR reads a line that is at least 1.5 times as tall as wide turned a quarter counter-clockwise.
+    A field found in such a line therefore says the photo reads upright that way (turn 3), and the short
+    values it missed (a one-digit panel number is not tall) are found by reading the photo turned so; one
+    read instead of two. Otherwise both ways: a quarter clockwise, then counter-clockwise.
+    """
+    if any(_tall(x.box) for x in found.values()):
+        return (3,)
+    return (1, 3)
+
+
+def _tall(box: Box) -> bool:
+    return box[3] - box[1] >= 1.5 * (box[2] - box[0])
 
 
 def _better(found: dict, than: dict) -> bool:
