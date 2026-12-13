@@ -140,5 +140,6 @@ a decision the next open field opens. When no field is open and no photo is bein
 |---|---|
 | OCR comparison (15 photos, 33 fields, hand-labelled) | PaddleOCR 32 right, 0 wrong; EasyOCR 21 right, 2 wrong, 10 missed |
 | Transformers (6 photos: 5 current transformers of two makers, 1 voltage transformer; 17 fields hand-labelled) | 17 right, 0 wrong (field present or rightly absent); all found values sure. The voltage transformer was read turned a quarter |
+| Detection at 1280 px instead of full size (all labelled photos, Apple Silicon) | the same results for all three types; per photo 6.5 → 5.0 s (breaker), 7.6 → 5.6 s (current transformer), 11.6 → 8.0 s (voltage transformer, read turned) |
 | Reading time (Apple Silicon, one worker) | 4.7–8.7 s per photo; five photos in about 35 s |
 | LLM second opinion (qwen3-vl:4b-instruct on Ollama) | about 6 s per field |

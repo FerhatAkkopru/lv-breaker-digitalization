@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Added
+- `OCR_DETECTION_MAX_SIDE`: photos are scaled to 1280 px for text detection, most of the reading time; reading
+  is 23–31% faster with the same results on all three device types (`0` scans at full size)
+- The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
+  found where none is expected, and tries a detection size with `--detection-max-side`
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

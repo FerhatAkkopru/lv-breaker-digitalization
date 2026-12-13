@@ -46,8 +46,16 @@ class PaddleTextRecognizer:
         recognition_model: str = DEFAULT_RECOGNITION_MODEL,
         recognition_model_dir: str | None = None,
         enable_mkldnn: bool = False,
+        detection_max_side: int | None = None,
     ) -> None:
         from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
+
+        # PaddleOCR's own default scans the photo at full size, and detection is most of the time spent;
+        # a cap on the longest side makes it faster, too small a cap loses small print (measured, README).
+        size = {} if detection_max_side is None else {
+            "text_det_limit_type": "max",
+            "text_det_limit_side_len": detection_max_side,
+        }
 
         self._ocr = PaddleOCR(
             text_detection_model_name=detection_model,
@@ -60,6 +68,7 @@ class PaddleTextRecognizer:
             # ("ConvertPirAttribute2RuntimeAttribute not support", Paddle issue #77340; fixed on develop,
             # not released yet). Off by default; OCR_ENABLE_MKLDNN turns it back on once a fixed Paddle is used.
             enable_mkldnn=enable_mkldnn,
+            **size,
         )
 
     def __call__(self, pixels: np.ndarray) -> list[Line]:

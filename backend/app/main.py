@@ -102,6 +102,7 @@ def build_ocr(settings: Settings) -> PaddleOcrReader:
             settings.ocr_recognition_model,
             settings.ocr_recognition_model_dir,
             enable_mkldnn=settings.ocr_enable_mkldnn,
+            detection_max_side=settings.ocr_detection_max_side,
         )
     )
 

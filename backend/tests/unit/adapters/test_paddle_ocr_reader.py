@@ -1,12 +1,15 @@
 """PaddleOcrReader with a fake text recognizer, so no OCR model is needed. Values are made up."""
 
+import sys
+import types
+
 import cv2
 import numpy as np
 import pytest
 
-from app.adapters.outbound.ocr.breaker_fields import Line
 from app.adapters.outbound.ocr import field_rules
-from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader
+from app.adapters.outbound.ocr.breaker_fields import Line
+from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader, PaddleTextRecognizer
 from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import InvalidPhoto
 
@@ -157,3 +160,22 @@ def test_without_warm_up_the_models_load_on_the_first_photo():
     assert created == []
     reader.read(photo(), DeviceType.CIRCUIT_BREAKER)
     assert len(created) == 1
+
+
+class RecordingPaddleOCR:
+    """Stands in for paddleocr.PaddleOCR and keeps the options it was built with."""
+
+    options: dict = {}
+
+    def __init__(self, **options):
+        RecordingPaddleOCR.options = options
+
+
+def test_a_detection_size_is_passed_to_paddleocr_only_when_set(monkeypatch):
+    monkeypatch.setitem(sys.modules, "paddleocr", types.SimpleNamespace(PaddleOCR=RecordingPaddleOCR))
+
+    PaddleTextRecognizer()
+    assert "text_det_limit_side_len" not in RecordingPaddleOCR.options  # PaddleOCR's own default: full size
+    PaddleTextRecognizer(detection_max_side=1280)
+    assert RecordingPaddleOCR.options["text_det_limit_type"] == "max"
+    assert RecordingPaddleOCR.options["text_det_limit_side_len"] == 1280
