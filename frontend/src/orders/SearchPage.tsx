@@ -55,6 +55,8 @@ export default function SearchPage() {
             className="search-row__order"
             aria-label="Order"
             i18nPlaceholder="Any order"
+            i18nSelectListHeader="Orders"
+            i18nNoMatches="No such order"
             allowClear
             value={orderNo ?? ''}
             // another order has other panels: the panel chosen goes
@@ -68,23 +70,30 @@ export default function SearchPage() {
               />
             ))}
           </IxSelect>
-          <IxSelect
-            className="search-row__panel"
-            aria-label="Panel of the order"
-            i18nPlaceholder={orderNo ? 'Any panel' : 'Choose an order first'}
-            disabled={!orderNo}
-            allowClear
-            value={panel === undefined ? '' : String(panel)}
-            onValueChange={(event) => change({ panel: (event.detail as string) || undefined })}
-          >
-            {panels.map((number) => (
-              <IxSelectItem key={number} label={`Panel ${number}`} value={String(number)} />
-            ))}
-          </IxSelect>
+          {orderNo ? (
+            <IxSelect
+              key={orderNo} // a new list for another order's panels
+              className="search-row__panel"
+              aria-label="Panel of the order"
+              i18nPlaceholder="Any panel"
+              i18nSelectListHeader={`Panels of ${orderNo}`}
+              allowClear
+              value={panel === undefined ? '' : String(panel)}
+              onValueChange={(event) => change({ panel: (event.detail as string) || undefined })}
+            >
+              {panels.map((number) => (
+                <IxSelectItem key={number} label={`Panel ${number}`} value={String(number)} />
+              ))}
+            </IxSelect>
+          ) : (
+            // a panel number means something only within its order (every order has its own panel 3)
+            <IxInput className="search-row__panel" aria-label="Panel" placeholder="Panel: choose an order" disabled />
+          )}
           <IxSelect
             className="search-row__type"
             aria-label="Device type"
             i18nPlaceholder="Any device type"
+            i18nSelectListHeader="Device types"
             allowClear
             value={deviceType ?? ''}
             onValueChange={(event) => change({ type: (event.detail as string) || undefined })}
