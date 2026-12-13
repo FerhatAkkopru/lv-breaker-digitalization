@@ -611,9 +611,26 @@ def test_a_device_is_found_by_part_of_its_id(client):
         "order_no": ORDER, "customer": "Test customer", "panel_number": 1, "device_number": 1,
         "device_id": device_id, "device_type": "circuit_breaker", "approved": False,
         "field": "id_no", "value": "OE/123456789012",
+        "values": [{"name": "id_no", "label": "ID number", "value": "OE/123456789012"}],
     }]
     assert client.get("/api/devices", params={"q": "45"}, headers=ALI).json() == []  # too short
     assert client.get("/api/devices", params={"q": "456789"}).status_code == 401
+
+
+def test_devices_are_listed_by_order_panel_and_type(client):
+    device_id, etag = order_with_device(client)  # a circuit breaker in panel 1
+
+    def found(**params) -> list[str]:
+        return [match["device_id"] for match in client.get("/api/devices", params=params, headers=ALI).json()]
+
+    assert found(order_no=ORDER, panel=1, device_type="circuit_breaker") == [device_id]
+    assert found(order_no=ORDER) == [device_id]  # every device of the order
+    assert found(order_no=ORDER[-4:]) == []  # the order is chosen, not searched for
+    assert found(panel=2) == []
+    assert found(device_type="voltage_transformer") == []
+    assert found() == []  # no criterion: nothing, not every device
+    assert client.get("/api/devices", params={"device_type": "toaster"}, headers=ALI).status_code == 422
+
 
 
 # --- history --------------------------------------------------------------------

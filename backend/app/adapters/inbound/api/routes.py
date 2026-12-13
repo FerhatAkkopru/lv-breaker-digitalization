@@ -18,6 +18,7 @@ from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, 
 from app.adapters.inbound.api.errors import ApiError
 from app.adapters.inbound.api.images import crop_jpeg
 from app.adapters.inbound.api.services import Services
+from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Order
 from app.core.domain.errors import InvalidPhoto
 
@@ -94,12 +95,22 @@ def create_order(
 
 @router.get("/devices", tags=["devices"])
 def search_devices(
-    services: ServicesDep, user: CurrentUser, q: Annotated[str, Query(max_length=100)] = ""
+    services: ServicesDep,
+    user: CurrentUser,
+    q: Annotated[str, Query(max_length=100, description="in the ID number, MLFB, serial number or yellow label")] = "",
+    order_no: Annotated[str, Query(max_length=20, description="this order only")] = "",
+    panel: Annotated[int | None, Query(ge=1, le=9999, description="the panel number, best with order_no")] = None,
+    device_type: Annotated[DeviceType | None, Query()] = None,
 ) -> list[schemas.DeviceMatchResponse]:
-    """Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+    """Devices in every order that fit all the criteria given, each with its current values (brief 4.5).
 
-    `q` needs 3 characters at least; shorter text finds nothing."""
-    return [schemas.device_match_response(match) for match in services.search_devices.execute(q)]
+    `q` needs 3 characters at least; shorter text finds nothing. With no criterion at all, nothing is found.
+    At most 200, most recently changed orders first, then by panel and position. With only `order_no`, every
+    device of that order: its panels and their devices with their values."""
+    found = services.search_devices.execute(
+        q, order_no=order_no, panel_number=panel, device_type=device_type.value if device_type else None
+    )
+    return [schemas.device_match_response(match) for match in found]
 
 
 @router.get("/orders/{order_no}", tags=["orders"])

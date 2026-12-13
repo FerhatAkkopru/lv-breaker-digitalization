@@ -10,10 +10,17 @@ switches between the light and the dark theme (on a phone it is in the menu behi
 
 ## 2. Find or create the order
 
-**Orders** lists every order with how many of its breakers are approved. Type in the search box to filter
-orders by number, customer or cubicle type. From three characters on, the search also looks for **breakers**
-in every order by ID number, MLFB or yellow label, e.g. `789012` finds the breaker with ID `OE/123456789012` and
-tells you its order, panel and position.
+**Orders** lists every order with how many of its devices are approved; the box above it filters the list by
+number, customer or cubicle type.
+
+**Search** (the magnifier in the left menu) finds saved data again, down the same hierarchy the data is kept
+in: order, panel, device type. Choose an **order** to list all its panels' devices with their values; then
+one of **its panels** (the list holds that order's panels only: every order has its own panel 3) or a
+**device type** to narrow them down. The text box finds orders by number or customer and, from three
+characters on, devices by ID number, MLFB, serial number or yellow label, in every order or in the chosen
+one, e.g. `789012` finds the breaker with ID `OE/123456789012` and tells you its order, panel and position;
+the value the text was found in is marked. The search stays in the address, so **Back** from a device
+returns to the same results.
 
 **New order** asks for the 10-digit order number, the customer and the cubicle type. **Read from photo** fills
 in the order number and the **First panel** from a photo of the panel label (a few seconds; the photo is not

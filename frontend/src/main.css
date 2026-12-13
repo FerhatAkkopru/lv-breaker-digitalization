@@ -1453,3 +1453,44 @@ h3 {
 .read-label__other-order {
   width: 100%;
 }
+
+/* the search over orders, with the device filters of brief 4.5 next to it */
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.search-row .search {
+  flex: 1 1 20rem;
+  max-width: none;
+}
+
+.search-row__type {
+  width: 14rem;
+}
+
+.search-row__order {
+  flex: 1 1 18rem;
+  max-width: 24rem;
+}
+
+.search-row__panel {
+  width: 12rem;
+}
+
+.search-row + .search {
+  display: block;
+  max-width: 48rem;
+  margin-top: 0.5rem;
+}
+
+.device-result__values {
+  white-space: normal;
+}
+
+.device-result__hit {
+  font-weight: 600;
+  color: var(--theme-color-primary);
+}

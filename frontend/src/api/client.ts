@@ -24,6 +24,7 @@ export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
 export type DeviceWarning = Schemas['DeviceWarningResponse']
 export type DeviceMatch = Schemas['DeviceMatchResponse']
+export type DeviceCriteria = { text: string; orderNo?: string; panel?: number; deviceType?: DeviceType }
 export type HistoryEntry = Schemas['HistoryEntryResponse']
 export type PanelLabel = Schemas['PanelLabelResponse']
 export type LabelValue = Schemas['LabelValueResponse']
@@ -113,8 +114,15 @@ export function createApi(user: string) {
     listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
 
     /** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text (3 characters at least). */
-    searchDevices: async (text: string) =>
-      (await request<DeviceMatch[]>('GET', `/api/devices?q=${encodeURIComponent(text)}`)).data,
+    /** Devices in every order that fit all the criteria given (text from 3 characters on), with their values. */
+    searchDevices: async (criteria: DeviceCriteria) => {
+      const params = new URLSearchParams()
+      if (criteria.text) params.set('q', criteria.text)
+      if (criteria.orderNo) params.set('order_no', criteria.orderNo)
+      if (criteria.panel !== undefined) params.set('panel', String(criteria.panel))
+      if (criteria.deviceType) params.set('device_type', criteria.deviceType)
+      return (await request<DeviceMatch[]>('GET', `/api/devices?${params}`)).data
+    },
 
     /** Who did what in an order, newest first; one device's lines only when deviceId is given. */
     history: async (orderNo: string, deviceId?: string) =>

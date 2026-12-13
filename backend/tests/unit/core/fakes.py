@@ -11,7 +11,7 @@ from app.core.domain.entities import Order
 from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.history import HistoryEntry
 from app.core.ports.ocr_reader import DetectedField
-from app.core.ports.order_repository import DeviceMatch, OrderSummary
+from app.core.ports.order_repository import DeviceMatch, DeviceQuery, OrderSummary
 from app.core.ports.reading_queue import ReadingJob
 from app.core.ports.vision_reader import VisionUnavailable
 
@@ -47,27 +47,35 @@ class InMemoryOrderRepository:
         ]
         return sorted(summaries, key=lambda s: s.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
 
-    def find_devices(self, text: str, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+    def find_devices(self, query: DeviceQuery, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
         matches = []
         newest_first = sorted(
             self._orders.values(), key=lambda o: o.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True
         )
         for order in newest_first:
+            if query.order_no not in ("", order.order_no):
+                continue
             for number in sorted(order.panels):
+                if query.panel_number not in (None, number):
+                    continue
                 panel_devices = order.panels[number].devices
                 for position, device in enumerate(panel_devices):
+                    if query.device_type not in (None, device.device_type.value):
+                        continue
+                    values = {name: f.value for name, f in sorted(device.fields.items()) if f.value}
+                    text = query.text.upper()
+                    hits = [(n, values[n]) for n in sorted(fields) if n in values and text in values[n].upper()]
+                    hit = hits[0] if hits else None
+                    if query.text and hit is None:
+                        continue
                     # the number among the devices of its type in the panel, as on the screen
                     of_type = sum(d.device_type is device.device_type for d in panel_devices[: position + 1])
-                    for name in sorted(fields):
-                        value = device.fields[name].value
-                        if value and text.upper() in value.upper():
-                            matches.append(
-                                DeviceMatch(
-                                    order.order_no, order.customer, number, of_type, device.id,
-                                    device.device_type.value, device.is_approved, name, value,
-                                )
-                            )
-                            break
+                    matches.append(
+                        DeviceMatch(
+                            order.order_no, order.customer, number, of_type, device.id, device.device_type.value,
+                            device.is_approved, hit[0] if query.text else None, hit[1] if query.text else None, values,
+                        )
+                    )
         return matches[:limit]
 
     def delete(self, order_no: str, version: int) -> None:

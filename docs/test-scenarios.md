@@ -138,8 +138,12 @@ record). The labels are in `docs/images/panel-labels/`, drawn with made-up value
 
 | # | Do | Expect | ✓ |
 |---|---|---|---|
-| 8.1 | Order list search with 2 characters | Only the order list filters; breakers are searched from 3 characters | |
-| 8.2 | Search part of an ID number, of an MLFB, of a yellow label | Matching breakers from every order, each a link to its page | |
+| 8.1 | **Search** (magnifier in the left menu), 2 characters | Only matching orders; devices are searched from 3 characters | |
+| 8.2 | Search part of an ID number, of an MLFB, of a yellow label | Matching devices from every order, each a link to its page; **Back** from one returns to the same results | |
+| 8.2b | **Search**: order `7024012345` of scenarios 2.14–2.18, nothing else | Every device of the order, panel by panel, with its values | |
+| 8.2c | The panel list before and after choosing the order | Off before; then only that order's panels | |
+| 8.2d | Order `7024012345`, *Panel 1*, *Current transformer* | Current transformer 1 and 2 of panel 1, nothing else | |
+| 8.2e | Clear the order, type part of a serial number | Devices with it in every order; the panel choice went with the order | |
 | 8.3 | Order page → **History** | Newest first; every breaker line names *Panel · Circuit breaker* as a link, or *removed breaker* | |
 | 8.4 | Breaker page → **History** | Only that breaker's lines | |
 | 8.5 | *Two people*: both open the same breaker; `ali` confirms a field, then `ayse` confirms another without reloading | `ayse` is told `ali` changed the order in between; after a reload her change goes through | |

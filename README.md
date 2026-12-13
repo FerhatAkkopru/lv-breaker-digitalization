@@ -369,7 +369,7 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | GET / POST | `/api/orders` | List orders with counts / create an order |
 | GET | `/api/orders/{order_no}` | One order with its panels, devices, fields and warnings |
 | GET | `/api/orders/{order_no}/history` | Who did what, newest first (`?device_id=` for one device) |
-| GET | `/api/devices?q=` | Breakers in every order by part of their ID, MLFB or yellow label |
+| GET | `/api/devices?q=&order_no=&panel=&device_type=` | Devices with their values: by part of their ID, MLFB, serial number or yellow label in every order, or down one order, its panel and a device type |
 | POST | `/api/orders/{order_no}/panels` | Add a panel |
 | POST | `/api/orders/{order_no}/panels/{number}/no-devices` | Mark a panel as having no devices |
 | DELETE | `/api/orders/{order_no}/panels/{number}` | Remove a panel with its devices (`409` while one is approved or busy) |

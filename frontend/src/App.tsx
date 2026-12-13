@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { iconList } from '@siemens/ix-icons/icons'
+import { iconList, iconSearch } from '@siemens/ix-icons/icons'
 import {
   IxApplication,
   IxApplicationHeader,
@@ -16,6 +16,7 @@ import { useMediaQuery } from './common/useMediaQuery'
 import DevicePage from './devices/DevicePage'
 import OrderPage from './orders/OrderPage'
 import OrdersPage from './orders/OrdersPage'
+import SearchPage from './orders/SearchPage'
 import SignIn from './session/SignIn'
 import { useSession } from './session/session'
 
@@ -45,11 +46,15 @@ export default function App() {
         <IxMenuItem icon={iconList} active={pathname.startsWith('/orders')} onClick={() => navigate('/orders')}>
           Orders
         </IxMenuItem>
+        <IxMenuItem icon={iconSearch} active={pathname.startsWith('/search')} onClick={() => navigate('/search')}>
+          Search
+        </IxMenuItem>
       </IxMenu>
       <IxContent>
         <Routes>
           <Route path="/" element={<Navigate to="/orders" replace />} />
           <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/search" element={<SearchPage />} />
           <Route path="/orders/:orderNo" element={<OrderPage />} />
           <Route path="/orders/:orderNo/devices/:deviceId" element={<DevicePage />} />
           <Route path="*" element={<NotFound />} />

@@ -14,7 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.domain.consistency import device_warnings
-from app.core.domain.device_types import DeviceType
+from app.core.domain.device_types import DEVICE_TYPES, DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
@@ -175,6 +175,12 @@ class CreatedDeviceResponse(BaseModel):
     order: OrderResponse
 
 
+class DeviceValueResponse(BaseModel):
+    name: str
+    label: str  # as on the screen, e.g. "Serial number"
+    value: str
+
+
 class DeviceMatchResponse(BaseModel):
     order_no: str
     customer: str
@@ -183,12 +189,19 @@ class DeviceMatchResponse(BaseModel):
     device_id: UUID
     device_type: DeviceType
     approved: bool
-    field: str  # the searchable field the text was found in, e.g. id_no
-    value: str
+    field: str | None  # the searchable field the text was found in, e.g. id_no; null when no text was given
+    value: str | None
+    values: list[DeviceValueResponse]  # the device's current values, in the order of its type's fields
 
 
 def device_match_response(match: DeviceMatch) -> DeviceMatchResponse:
-    return DeviceMatchResponse(**match.__dict__)
+    specs = DEVICE_TYPES[DeviceType(match.device_type)].fields
+    values = [
+        DeviceValueResponse(name=spec.name, label=spec.label, value=match.values[spec.name])
+        for spec in specs
+        if spec.name in match.values
+    ]
+    return DeviceMatchResponse(**{**match.__dict__, "values": values})
 
 
 class HistoryEntryResponse(BaseModel):

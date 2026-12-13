@@ -68,9 +68,11 @@ export interface paths {
         };
         /**
          * Search Devices
-         * @description Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+         * @description Devices in every order that fit all the criteria given, each with its current values (brief 4.5).
          *
-         *     `q` needs 3 characters at least; shorter text finds nothing.
+         *     `q` needs 3 characters at least; shorter text finds nothing. With no criterion at all, nothing is found.
+         *     At most 200, most recently changed orders first, then by panel and position. With only `order_no`, every
+         *     device of that order: its panels and their devices with their values.
          */
         get: operations["search_devices_api_devices_get"];
         put?: never;
@@ -575,9 +577,11 @@ export interface components {
             /** Approved */
             approved: boolean;
             /** Field */
-            field: string;
+            field: string | null;
             /** Value */
-            value: string;
+            value: string | null;
+            /** Values */
+            values: components["schemas"]["DeviceValueResponse"][];
         };
         /** DeviceResponse */
         DeviceResponse: {
@@ -612,6 +616,15 @@ export interface components {
          * @enum {string}
          */
         DeviceType: "circuit_breaker" | "current_transformer" | "voltage_transformer";
+        /** DeviceValueResponse */
+        DeviceValueResponse: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** DeviceWarningResponse */
         DeviceWarningResponse: {
             /**
@@ -972,7 +985,13 @@ export interface operations {
     search_devices_api_devices_get: {
         parameters: {
             query?: {
+                /** @description in the ID number, MLFB, serial number or yellow label */
                 q?: string;
+                /** @description this order only */
+                order_no?: string;
+                /** @description the panel number, best with order_no */
+                panel?: number | null;
+                device_type?: components["schemas"]["DeviceType"] | null;
             };
             header?: never;
             path?: never;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Api, NewOrder, Order, Versioned } from '../api/client'
+import type { Api, DeviceCriteria, NewOrder, Order, Versioned } from '../api/client'
 import { useSession } from '../session/session'
 
 // One place for the cache keys, so a change can refresh exactly the lists it affects.
@@ -41,11 +41,12 @@ const READING_POLL_MS = 2000
  * While the worker is busy with it (photos being read, the LLM being asked) the order is asked for
  * again every 2 s, so readings appear as the worker saves them; then the polling stops by itself.
  */
-export function useOrder(orderNo: string) {
+export function useOrder(orderNo: string, enabled = true) {
   const api = useApi()
   return useQuery({
     queryKey: orderKeys.detail(orderNo),
     queryFn: () => api.getOrder(orderNo),
+    enabled,
     refetchInterval: (query) => (workerBusy(query.state.data?.data) ? READING_POLL_MS : false),
   })
 }
@@ -125,14 +126,26 @@ export function useHistory(orderNo: string, version: number | undefined, deviceI
   })
 }
 
-/** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text. */
-export function useDeviceSearch(text: string) {
+/** Whether the criteria ask for anything: text from 3 characters on, an order, a panel or a device type. */
+export function asksForDevices(criteria: DeviceCriteria): boolean {
+  return (
+    criteria.text.trim().length >= 3 ||
+    criteria.orderNo !== undefined ||
+    criteria.panel !== undefined ||
+    criteria.deviceType !== undefined
+  )
+}
+
+/** Devices that fit the criteria (brief 4.5): text in an ID, MLFB, serial number or yellow label, in every
+ * order or one; a panel of that order; a device type. */
+export function useDeviceSearch(criteria: DeviceCriteria) {
   const api = useApi()
-  const query = text.trim()
+  const text = criteria.text.trim()
+  const query = { ...criteria, text: text.length >= 3 ? text : '' }
   return useQuery({
     queryKey: ['devices', 'search', query],
     queryFn: () => api.searchDevices(query),
-    enabled: query.length >= 3,
+    enabled: asksForDevices(criteria),
     staleTime: 10_000,
   })
 }

@@ -19,6 +19,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   kept as read
 - Sample panel labels for the test scenarios: one order with four panels (one photographed sideways) and a
   panel of another order (`make_panel_label.py --set`, made-up values)
+- **Search** page in the left menu (brief 4.5), down the hierarchy of 4.4: an order lists all its panels'
+  devices with their values, then one of its panels and a device type narrow them down; text finds orders,
+  and devices by ID, MLFB, serial number or yellow label in every order or the chosen one, the matched value
+  marked. The criteria stay in the address; the Orders page keeps a plain filter of its list
 - A photo waiting in the upload tray can be shown large, to see which way it is up before turning it
 - `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
   the person asked) while the request waits, with OCR models the API loads in the background when it starts;
