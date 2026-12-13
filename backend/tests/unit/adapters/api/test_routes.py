@@ -26,14 +26,16 @@ from app.core.use_cases.manage_orders import (
     AddDevice,
     AddPanel,
     CreateOrder,
+    DeleteOrder,
+    EditOrder,
     MarkPanelEmpty,
     RemoveDevice,
     RemovePanel,
 )
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
-from app.core.use_cases.view_orders import GetOrder, ListOrders
+from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 
 ORDER = "1234567890"
@@ -46,11 +48,11 @@ class OcrStandIn:
 
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         return [
-            DetectedField("mlfb", "3WA1234-5AB67-8CD9", 0.99, False, b"crop", (0, 0, 100, 20)),
-            DetectedField("mlfb_options", "A12 B34", 0.99, False, b"crop", (0, 20, 100, 40)),
-            DetectedField("id_no", "OE/123456789012", 0.70, False, b"crop", (10, 50, 190, 80)),
-            DetectedField("in_rating", "1000A", 0.99, False, b"crop", (0, 80, 60, 100)),
-            DetectedField("yellow_label", "-QA1 / -ABC01", 0.99, False, b"crop", (100, 80, 200, 120)),
+            DetectedField("mlfb", "3WA1234-5AB67-8CD9", 0.99, False, (0, 0, 100, 20)),
+            DetectedField("mlfb_options", "A12 B34", 0.99, False, (0, 20, 100, 40)),
+            DetectedField("id_no", "OE/123456789012", 0.70, False, (10, 50, 190, 80)),
+            DetectedField("in_rating", "1000A", 0.99, False, (0, 80, 60, 100)),
+            DetectedField("yellow_label", "-QA1 / -ABC01", 0.99, False, (100, 80, 200, 120)),
         ]
 
 
@@ -84,7 +86,11 @@ def client(tmp_path) -> Client:
         photos=photos,
         list_orders=ListOrders(orders),
         get_order=GetOrder(orders),
+        search_devices=SearchDevices(orders),
+        get_history=GetHistory(orders),
         create_order=CreateOrder(orders),
+        edit_order=EditOrder(orders),
+        delete_order=DeleteOrder(orders, photos),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
@@ -94,6 +100,7 @@ def client(tmp_path) -> Client:
         retry_photo_reading=RetryPhotoReading(orders),
         remove_photo=RemovePhoto(orders, photos),
         confirm_field=ConfirmField(orders),
+        undo_field_confirmation=UndoFieldConfirmation(orders),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
@@ -232,6 +239,21 @@ def test_upload_answers_at_once_with_the_photos_waiting_to_be_read(client):
     assert [(p["status"], p["error"]) for p in photos] == [("pending", None), ("pending", None)]
 
 
+def test_photos_turned_on_the_screen_are_stored_turned(client):
+    device_id, etag = order_with_device(client)
+    files = [("files", (f"photo{i}.jpg", jpeg(), "image/jpeg")) for i in range(2)]
+    url = f"/api/orders/{ORDER}/devices/{device_id}/photos"
+
+    wrong = client.post(url, files=files, data={"turns": ["1"]}, headers=as_ali(etag))  # one turn for two photos
+    assert wrong.status_code == 422
+    response = client.post(url, files=files, data={"turns": ["1", "0"]}, headers=as_ali(etag))
+
+    assert response.status_code == 202
+    first, second = (client.photos.load(p["url"].rsplit("/", 1)[1]) for p in device_of(response.json())["photos"])
+    assert Image.open(BytesIO(first)).size == (150, 200)  # the 200x150 photo turned a quarter
+    assert Image.open(BytesIO(second)).size == (200, 150)
+
+
 def test_read_photos_show_their_readings_and_each_reading_points_to_its_region(client):
     device_id, etag = order_with_device(client)
     upload(client, device_id, etag, jpeg(), jpeg())
@@ -345,6 +367,47 @@ def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
     assert approved.status_code == 200
     assert device_of(approved.json())["status"] == "approved"
     assert approved.json()["is_ready_for_report"]
+
+
+def test_the_details_of_an_order_can_be_corrected(client):
+    created = client.post("/api/orders", json={"order_no": ORDER, "customer": "Old"}, headers=ALI)
+
+    edited = client.patch(
+        f"/api/orders/{ORDER}",
+        json={"customer": "New", "cubicle_type": "S8"},
+        headers=as_ali(created.headers["ETag"]),
+    )
+
+    assert edited.status_code == 200
+    assert (edited.json()["customer"], edited.json()["cubicle_type"]) == ("New", "S8")
+    number = client.patch(f"/api/orders/{ORDER}", json={"order_no": "1"}, headers=as_ali(edited.headers["ETag"]))
+    assert number.status_code == 422  # the order number is not editable
+
+
+def test_an_order_can_be_deleted(client):
+    device_id, etag = order_with_device(client)
+
+    assert client.delete(f"/api/orders/{ORDER}", headers=ALI).status_code == 428  # without If-Match
+    deleted = client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag))
+
+    assert deleted.status_code == 204
+    assert client.get(f"/api/orders/{ORDER}", headers=ALI).status_code == 404
+    assert client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag)).status_code == 404
+
+
+def test_a_decision_on_a_field_can_be_taken_back(client):
+    device_id, etag = order_with_device(client)
+    url = f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no"
+    confirmed = client.put(url, json={"value": "OE/123456789012"}, headers=as_ali(etag))
+
+    undone = client.delete(f"{url}/confirmation", headers=as_ali(confirmed.headers["ETag"]))
+
+    assert undone.status_code == 200
+    id_no = next(f for f in device_of(undone.json())["fields"] if f["name"] == "id_no")
+    assert (id_no["status"], id_no["value"], id_no["confirmed_by"]) == ("needs_review", None, None)
+    again = client.delete(f"{url}/confirmation", headers=as_ali(undone.headers["ETag"]))
+    assert (again.status_code, again.json()["error"]) == (409, "field_not_confirmed")
+    assert client.delete(f"{url}/confirmation", headers=ALI).status_code == 428  # without If-Match
 
 
 def test_value_with_the_wrong_format_needs_explicit_acceptance(client):
@@ -464,3 +527,55 @@ def test_a_device_still_being_read_is_not_removed(client):
     assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
     refused = client.delete(f"/api/orders/{ORDER}/panels/1", headers=as_ali(uploaded.headers["ETag"]))
     assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
+
+
+# --- search ---------------------------------------------------------------------
+
+
+def test_a_device_is_found_by_part_of_its_id(client):
+    device_id, etag = order_with_device(client)
+    client.put(
+        f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no", json={"value": "OE/123456789012"}, headers=as_ali(etag)
+    )
+
+    found = client.get("/api/devices", params={"q": "456789"}, headers=ALI)
+    assert found.status_code == 200
+    assert found.json() == [{
+        "order_no": ORDER, "customer": "Test customer", "panel_number": 1, "device_number": 1,
+        "device_id": device_id, "device_type": "circuit_breaker", "approved": False,
+        "field": "id_no", "value": "OE/123456789012",
+    }]
+    assert client.get("/api/devices", params={"q": "45"}, headers=ALI).json() == []  # too short
+    assert client.get("/api/devices", params={"q": "456789"}).status_code == 401
+
+
+# --- history --------------------------------------------------------------------
+
+
+def test_the_history_lists_who_did_what_and_can_be_narrowed_to_a_device(client):
+    device_id, etag = order_with_device(client)
+    client.post(f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(etag))  # refused: no entry
+    client.get(f"/api/orders/{ORDER}/report.pdf", headers=AYSE)
+
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI)
+    assert history.status_code == 200
+    assert [(e["user"], e["action"], e["detail"]) for e in history.json()] == [
+        ("ayse", "report_downloaded", "pdf, draft"),
+        ("ali", "device_added", None),
+        ("ali", "panel_added", None),
+        ("ali", "order_created", None),
+    ]
+    device_only = client.get(f"/api/orders/{ORDER}/history", params={"device_id": device_id}, headers=ALI).json()
+    assert [e["action"] for e in device_only] == ["device_added"]
+    assert client.get("/api/orders/1234567899/history", headers=ALI).status_code == 404
+
+
+# --- security headers -----------------------------------------------------------
+
+
+def test_every_api_answer_carries_the_security_headers_and_is_not_cached(client):
+    for response in (client.get("/api/health"), client.get("/api/me"), client.get("/api/orders", headers=ALI)):
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["cache-control"] == "no-store"

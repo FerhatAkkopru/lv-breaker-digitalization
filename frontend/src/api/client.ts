@@ -15,12 +15,16 @@ export type Me = Schemas['MeResponse']
 export type Order = Schemas['OrderResponse']
 export type OrderSummary = Schemas['OrderSummaryResponse']
 export type NewOrder = Schemas['CreateOrderRequest']
+export type OrderDetails = Schemas['EditOrderRequest']
 export type Panel = Schemas['PanelResponse']
 export type Device = Schemas['DeviceResponse']
 export type DeviceType = Schemas['DeviceType']
 export type Photo = Schemas['PhotoResponse']
 export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
+export type DeviceWarning = Schemas['DeviceWarningResponse']
+export type DeviceMatch = Schemas['DeviceMatchResponse']
+export type HistoryEntry = Schemas['HistoryEntryResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
 type ConfirmField = Schemas['ConfirmFieldRequest']
 
@@ -96,6 +100,7 @@ export function createApi(user: string) {
       throw new ApiError(0, { error: 'unreachable', message: 'The server cannot be reached.' })
     }
     if (!response.ok) throw await readError(response)
+    if (response.status === 204) return { data: undefined as T, etag: '' } // nothing left to show, e.g. deleted
     return { data: (await response.json()) as T, etag: response.headers.get('ETag') ?? '' }
   }
 
@@ -104,6 +109,19 @@ export function createApi(user: string) {
     me: async () => (await request<Me>('GET', '/api/me')).data,
 
     listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
+
+    /** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text (3 characters at least). */
+    searchDevices: async (text: string) =>
+      (await request<DeviceMatch[]>('GET', `/api/devices?q=${encodeURIComponent(text)}`)).data,
+
+    /** Who did what in an order, newest first; one device's lines only when deviceId is given. */
+    history: async (orderNo: string, deviceId?: string) =>
+      (
+        await request<HistoryEntry[]>(
+          'GET',
+          `${orderPath(orderNo)}/history${deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ''}`,
+        )
+      ).data,
 
     /** A new order comes back whole, with the ETag the next change must send. */
     createOrder: (order: NewOrder) => request<Order>('POST', '/api/orders', { body: order }),
@@ -117,6 +135,16 @@ export function createApi(user: string) {
       request<Order>('POST', `${orderPath(orderNo)}/panels`, { body: { number }, ifMatch: etag }),
 
     /** Removes a panel with its devices, their photos and readings (409 while one is approved or busy). */
+    /** Corrects the customer or the cubicle type; the order number cannot change. */
+    editOrder: (orderNo: string, etag: string, details: OrderDetails) =>
+      request<Order>('PATCH', orderPath(orderNo), { body: details, ifMatch: etag }),
+
+    /**
+     * Deletes the order with everything in it, its history too. Refused with 409 while a breaker is approved
+     * (order_has_approved_devices) or still being read (device_busy).
+     */
+    deleteOrder: (orderNo: string, etag: string) => request<void>('DELETE', orderPath(orderNo), { ifMatch: etag }),
+
     removePanel: (orderNo: string, etag: string, number: number) =>
       request<Order>('DELETE', `${orderPath(orderNo)}/panels/${number}`, { ifMatch: etag }),
 
@@ -146,10 +174,12 @@ export function createApi(user: string) {
       deviceId: string,
       files: File[],
       onProgress?: (fraction: number) => void,
+      turns?: number[], // per photo, quarter turns clockwise the person gave it on the screen
     ): Promise<Versioned<Order>> =>
       new Promise((resolve, reject) => {
         const form = new FormData()
         files.forEach((file) => form.append('files', file))
+        if (turns?.some(Boolean)) turns.forEach((turn) => form.append('turns', String(turn)))
         const xhr = new XMLHttpRequest()
         xhr.open('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos`)
         xhr.setRequestHeader('Authorization', `Demo ${user}`)
@@ -197,6 +227,17 @@ export function createApi(user: string) {
         ifMatch: etag,
       })
     },
+
+    /**
+     * Takes a person's decision on a field back, e.g. a reading chosen by mistake: the field is decided from
+     * its readings again. Refused with 409 field_not_confirmed when no person decided it.
+     */
+    undoConfirmation: (orderNo: string, etag: string, deviceId: string, fieldName: string) =>
+      request<Order>(
+        'DELETE',
+        `${orderPath(orderNo)}/devices/${deviceId}/fields/${encodeURIComponent(fieldName)}/confirmation`,
+        { ifMatch: etag },
+      ),
 
     /** Refused with 409 while a field still needs review or a photo is still being read. */
     approveDevice: (orderNo: string, etag: string, deviceId: string) =>

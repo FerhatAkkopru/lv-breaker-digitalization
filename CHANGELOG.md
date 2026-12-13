@@ -5,6 +5,53 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
+### Added
+- Current transformers (ratio, serial number, yellow label) and voltage transformers (serial number, yellow
+  label), the other two device groups of the brief: their own formats and reading rules, measured on six
+  sample photos (17 of 17 fields right); the add tile of a panel offers all three types
+- Labels photographed on their side are read again turned a quarter; their crops are shown and sent upright
+- Chosen photos can be turned upright (or left out) before upload; the server stores them turned, so they are
+  read once (`turns` form field of the upload)
+- Device types are pluggable: fields and formats in the core, reading rules per type in the OCR adapter
+- History: who did what and when (uploads, readings, decisions with their values, approvals, removals, report
+  downloads), written with each change and never edited; `GET /api/orders/{order_no}/history` and a "History"
+  section on the order and breaker pages; on the order page each line names its breaker
+- Correct an order's customer or cubicle type (`PATCH /api/orders/{order_no}`), and delete an order with
+  everything in it (`DELETE /api/orders/{order_no}`, the number typed in to confirm); refused while a breaker
+  is approved or being read
+- Take a decision on a field back (`DELETE .../fields/{name}/confirmation`, **Undo choice** on the chosen card):
+  the field is decided from its readings again
+- Device search across all orders by part of the ID number, MLFB, serial number or yellow label
+  (`GET /api/devices?q=`), shown under the order list
+- A warning when the photos of a breaker seem to show more than one breaker (different IDs or MLFBs on
+  different photos)
+- Frontend container: the built screens behind nginx with the API on the same origin; `make up` now starts
+  everything, the screens are on http://localhost:8080
+- `make audit` for known vulnerabilities in the backend and frontend dependencies
+- Documentation in `docs/`: architecture, reading and review, security (OWASP Top 10:2025), user guide
+
+### Changed
+- When readings disagree, a value that holds the others whole is suggested first (`D80 F40 S08` before `S08`)
+- LLM answers get the same character fixes as OCR text (`O` for `0`, a dropped dash) before the format rules
+- `make db-check-migrations` builds the image first, so a new migration is always included
+- The iX components are a separate, long-cached file; images are fetched once and shared between thumbnails,
+  cards and viewers
+- OCR results no longer carry an unused copy of each crop; crops are cut from the stored photo when needed
+- Removing a photo can be undone for six seconds instead of being asked about first; nothing is sent until then
+- Removing a photo takes back a decision that rested on that photo alone (a value read only there): the field
+  goes back to review with the value offered to check, and the history names it. Typed values stay
+
+### Fixed
+- A large crop no longer spills out of its frame on the reading card
+
+### Security
+- Content-Security-Policy without inline scripts, and `X-Frame-Options`, `nosniff`, `no-referrer`,
+  `Permissions-Policy` and `Cross-Origin-Opener-Policy` on every answer of the screens
+- The API sends `nosniff`, `DENY`, `no-referrer` and `Cache-Control: no-store` on order data itself
+- 30 API requests per second per address at nginx, then `429`
+
 ## [0.10.0] - 2026-12-13
 
 ### Added

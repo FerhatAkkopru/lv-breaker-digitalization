@@ -3,8 +3,11 @@
 Steps for one photo:
 1. decode the image bytes into pixels,
 2. let PaddleOCR find and read every text line (text, confidence, box),
-3. find the breaker fields among those lines (breaker_fields.py),
-4. cut out the region each value was read from, so the vision LLM can look at just that field.
+3. find the fields of the device type among those lines (field_rules.py),
+4. if fields are missing and most text stands on its side (a label photographed sideways), read the photo
+   again turned a quarter both ways and keep the reading that found most,
+5. note the region each value was read from (in the photo as stored) and how it must be turned to stand
+   upright, so the screen and the vision LLM can look at just that field.
 
 PaddleOCR is created on first use, or at start-up through warm_up(): loading its models takes a few
 seconds and, the very first time, downloads them (into PADDLE_PDX_CACHE_HOME). Unit tests pass
@@ -17,8 +20,9 @@ from collections.abc import Callable
 import cv2
 import numpy as np
 
-from app.adapters.outbound.ocr.breaker_fields import Box, Line, extract_all
-from app.core.domain.device_types import DeviceType
+from app.adapters.outbound.ocr import field_rules
+from app.adapters.outbound.ocr.label_text import Box, Line
+from app.core.domain.device_types import DEVICE_TYPES, DeviceType
 from app.core.domain.errors import InvalidPhoto
 from app.core.ports.ocr_reader import DetectedField
 
@@ -103,32 +107,45 @@ class PaddleOcrReader:
         return self._recognizer
 
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
-        if device_type is not DeviceType.CIRCUIT_BREAKER:
-            return []  # only breakers have extraction rules so far
+        if not field_rules.has_rules(device_type):
+            return []  # nothing to look for: every field of this type goes to a person
 
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
         if pixels is None:
             raise InvalidPhoto("could not be decoded for OCR")
 
-        with self._lock:
-            lines = self._ensure_recognizer()(pixels)
+        wanted = len(DEVICE_TYPES[device_type].fields)
+        turn, lines, found = 0, *self._read_turned(pixels, device_type, 0)
+        if len(found) < wanted and _mostly_sideways(lines):
+            for other in (1, 3):  # a quarter clockwise, then a quarter counter-clockwise
+                other_lines, other_found = self._read_turned(pixels, device_type, other)
+                if _better(other_found, found):
+                    turn, found = other, other_found
+                if len(found) == wanted:
+                    break
 
+        height, width = pixels.shape[:2]
         detected = []
-        for name, extraction in extract_all(lines).items():
-            if extraction is None:
-                continue
-            region = self._padded(pixels, extraction.box)
+        for name, extraction in found.items():
+            box = unturn_box(extraction.box, turn, width, height)
             detected.append(
                 DetectedField(
                     name=name,
                     value=extraction.value,
                     confidence=extraction.score,
                     corrected=extraction.corrected,
-                    crop=self._crop(pixels, region) if region else None,
-                    box=region,  # the same region the crop shows
+                    box=self._padded(pixels, box),  # the storage cuts this region out for the screen and the LLM
+                    turn=turn,  # and turns it this many quarters clockwise, so the text stands upright
                 )
             )
         return detected
+
+    def _read_turned(self, pixels: np.ndarray, device_type: DeviceType, turn: int) -> tuple[list[Line], dict]:
+        turned = pixels if turn == 0 else cv2.rotate(pixels, ROTATIONS[turn])
+        with self._lock:
+            lines = self._ensure_recognizer()(turned)
+        found = {name: x for name, x in field_rules.extract(device_type, lines).items() if x is not None}
+        return lines, found
 
     def _padded(self, pixels: np.ndarray, box: Box) -> Box | None:
         """The box plus padding, clipped to the photo; None if nothing is left."""
@@ -138,8 +155,29 @@ class PaddleOcrReader:
         x2, y2 = min(box[2] + pad, width), min(box[3] + pad, height)
         return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
 
-    @staticmethod
-    def _crop(pixels: np.ndarray, region: Box) -> bytes | None:
-        x1, y1, x2, y2 = region
-        ok, encoded = cv2.imencode(".jpg", pixels[y1:y2, x1:x2])
-        return encoded.tobytes() if ok else None
+
+ROTATIONS = {1: cv2.ROTATE_90_CLOCKWISE, 2: cv2.ROTATE_180, 3: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
+
+def _mostly_sideways(lines: list[Line]) -> bool:
+    """Most lines with some text in them are taller than wide: the text runs up or down the photo."""
+    texts = [line for line in lines if len(line.text.strip()) >= 4]
+    sideways = [line for line in texts if line.box[3] - line.box[1] > 1.5 * (line.box[2] - line.box[0])]
+    return bool(texts) and len(sideways) * 2 >= len(texts)
+
+
+def _better(found: dict, than: dict) -> bool:
+    """More fields found, or as many with more confidence."""
+    return (len(found), sum(x.score for x in found.values())) > (len(than), sum(x.score for x in than.values()))
+
+
+def unturn_box(box: Box, turn: int, width: int, height: int) -> Box:
+    """A box found on the photo turned `turn` quarters clockwise, as a box on the photo as it is stored."""
+    x1, y1, x2, y2 = box
+    if turn == 1:  # turned clockwise: x on the turned photo runs up the original, y runs left to right
+        return (y1, height - x2, y2, height - x1)
+    if turn == 3:  # turned counter-clockwise: x runs down the original, y runs right to left
+        return (width - y2, x1, width - y1, x2)
+    if turn == 2:
+        return (width - x2, height - y2, width - x1, height - y1)
+    return box

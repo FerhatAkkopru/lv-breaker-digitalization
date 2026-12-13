@@ -1,11 +1,8 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { addIcons } from '@siemens/ix-icons'
 import { iconArrowLeft, iconClose } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon } from '@siemens/ix-react'
 import AuthImage from '../common/AuthImage'
-
-addIcons({ iconArrowLeft, iconClose })
 
 interface Props {
   src: string

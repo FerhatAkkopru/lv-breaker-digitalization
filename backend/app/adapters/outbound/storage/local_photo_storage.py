@@ -24,6 +24,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from app.adapters.upright import upright
 from app.core.domain.errors import InvalidPhoto, PhotoNotFound
 
 ACCEPTED_FORMATS = {"JPEG", "PNG"}
@@ -51,13 +52,14 @@ class LocalPhotoStorage:
         # scale; our per-format limits above are the ones that apply.
         Image.MAX_IMAGE_PIXELS = max(Image.MAX_IMAGE_PIXELS or 0, max_jpeg_pixels, max_png_pixels)
 
-    def save(self, data: bytes) -> str:
+    def save(self, data: bytes, turn: int = 0) -> str:
         image = self._open(data)
-        upright = ImageOps.exif_transpose(image).convert("RGB")
-        upright.thumbnail((self._max_side, self._max_side), Image.Resampling.LANCZOS)  # only ever shrinks
+        # as the camera held it (EXIF), then as the person turned it on the screen before uploading
+        photo = upright(ImageOps.exif_transpose(image).convert("RGB"), turn)
+        photo.thumbnail((self._max_side, self._max_side), Image.Resampling.LANCZOS)  # only ever shrinks
 
         buffer = BytesIO()
-        upright.save(buffer, format="JPEG", quality=self._jpeg_quality)  # no exif/icc passed: none written
+        photo.save(buffer, format="JPEG", quality=self._jpeg_quality)  # no exif/icc passed: none written
 
         name = f"{uuid4().hex}.jpg"
         self._write_atomically(name, buffer.getvalue())
@@ -71,15 +73,15 @@ class LocalPhotoStorage:
         except FileNotFoundError:
             raise PhotoNotFound(stored_name) from None
 
-    def crop(self, stored_name: str, box: tuple[int, int, int, int]) -> bytes:
-        """The region of a stored photo, clipped to the photo, as a JPEG."""
+    def crop(self, stored_name: str, box: tuple[int, int, int, int], turn: int = 0) -> bytes:
+        """The region of a stored photo, clipped to the photo and turned upright, as a JPEG."""
         with Image.open(BytesIO(self.load(stored_name))) as image:
             width, height = image.size
             x1, y1, x2, y2 = max(box[0], 0), max(box[1], 0), min(box[2], width), min(box[3], height)
             if x1 >= x2 or y1 >= y2:
                 raise ValueError(f"the region {box} lies outside the {width}x{height} photo")
             buffer = BytesIO()
-            image.crop((x1, y1, x2, y2)).save(buffer, format="JPEG", quality=self._jpeg_quality)
+            upright(image.crop((x1, y1, x2, y2)), turn).save(buffer, format="JPEG", quality=self._jpeg_quality)
             return buffer.getvalue()
 
     def delete(self, stored_name: str) -> None:
@@ -111,3 +113,4 @@ class LocalPhotoStorage:
         temporary = self._root / f".{name}.tmp"
         temporary.write_bytes(content)
         os.replace(temporary, self._root / name)  # atomic on the same file system
+

@@ -64,6 +64,27 @@ export function useCreateOrder() {
 }
 
 /**
+ * Deletes the order on screen (with the ETag it was shown with) and forgets it. `onDeleted` leaves its page
+ * first: forgotten while still shown, the order would be asked for again and answer 404.
+ */
+export function useDeleteOrder(orderNo: string, onDeleted: () => void) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => {
+      const onScreen = queryClient.getQueryData<Versioned<Order>>(orderKeys.detail(orderNo))
+      if (!onScreen) throw new Error('The order is not loaded yet.')
+      return api.deleteOrder(orderNo, onScreen.etag)
+    },
+    onSuccess: () => {
+      onDeleted()
+      queryClient.removeQueries({ queryKey: orderKeys.detail(orderNo) })
+      return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
+    },
+  })
+}
+
+/**
  * A change to an order. It always sends the ETag of the version currently on screen, so a change
  * decided on an outdated view is refused by the backend (412) instead of overwriting someone else's.
  * The answer is the whole updated order, which replaces the cached one.
@@ -87,5 +108,31 @@ export function useOrderChange<Input, Result extends Versioned<Order>>(
       queryClient.setQueryData<Versioned<Order>>(orderKeys.detail(orderNo), { data: result.data, etag: result.etag })
       return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
     },
+  })
+}
+
+/**
+ * The history of an order (or of one device in it). Asked for again whenever the order on screen has a
+ * new version, so a change shows up in the history as soon as it is saved.
+ */
+export function useHistory(orderNo: string, version: number | undefined, deviceId?: string, enabled = true) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...orderKeys.detail(orderNo), 'history', deviceId ?? 'all', version],
+    queryFn: () => api.history(orderNo, deviceId),
+    enabled: enabled && version !== undefined,
+    placeholderData: (previous) => previous, // keep the old list on screen while the new one loads
+  })
+}
+
+/** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text. */
+export function useDeviceSearch(text: string) {
+  const api = useApi()
+  const query = text.trim()
+  return useQuery({
+    queryKey: ['devices', 'search', query],
+    queryFn: () => api.searchDevices(query),
+    enabled: query.length >= 3,
+    staleTime: 10_000,
   })
 }

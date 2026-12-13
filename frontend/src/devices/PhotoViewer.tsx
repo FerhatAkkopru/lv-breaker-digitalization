@@ -1,12 +1,9 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { addIcons } from '@siemens/ix-icons'
 import { iconArrowLeft, iconChevronLeft, iconChevronRight, iconClose } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxPill, IxSpinner } from '@siemens/ix-react'
 import type { Photo } from '../api/client'
 import AuthImage from '../common/AuthImage'
-
-addIcons({ iconArrowLeft, iconChevronLeft, iconChevronRight, iconClose })
 
 interface Props {
   photos: Photo[]
@@ -35,7 +32,6 @@ export default function PhotoViewer({ photos, index, busy, editable, onIndex, on
   }, [index, last, onClose, onIndex])
 
   if (!photo) return null
-
 
   // Rendered on <body>, above the application header, so the photo really gets the whole screen.
   return createPortal(

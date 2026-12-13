@@ -22,7 +22,7 @@ ALI = {"Authorization": "Demo ali"}
 
 class OcrStandIn:
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
-        return [DetectedField("id_no", "OE/123456789012", 0.99, False, b"crop", (10, 10, 120, 40))]
+        return [DetectedField("id_no", "OE/123456789012", 0.99, False, (10, 10, 120, 40))]
 
 
 @pytest.fixture

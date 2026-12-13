@@ -5,6 +5,9 @@ from photos, let the user check and approve it, and store it by order and panel 
 
 This project is my case study for the Siemens Quality Control Part-Time Full Stack Developer position.
 
+Documentation: [architecture](docs/architecture.md) · [reading and review](docs/reading-and-review.md) ·
+[security](docs/security.md) · [user guide](docs/user-guide.md)
+
 ## Problem
 
 In the current quality control process, the serial numbers, technical specifications
@@ -17,8 +20,14 @@ when looking for past records.
 
 ## Decisions so far
 
-**Device:** I'm starting with the circuit breaker, since it has the most fields to read
-(order and panel number, 3WA product code, ID number, rated current, yellow label).
+**Devices:** the brief names three device groups, and all three are read:
+- **circuit breaker** (3WA): MLFB, option codes, ID number, rated current, yellow label;
+- **current transformer:** ratio, serial number, yellow label;
+- **voltage transformer:** serial number (and its yellow label, when it is on the photo).
+
+I started with the breaker (the most fields), then made the device type pluggable: a type is a list of fields
+with their formats in the core (`domain/device_types.py`) and its reading rules in the OCR adapter
+(`ocr/field_rules.py`). Merging photos, trust, review, history and the report work the same for every type.
 
 **Architecture:** Hexagonal (ports & adapters). The business rules live in `core`
 and don't depend on the framework, the database or the OCR engine.
@@ -121,15 +130,27 @@ for meaning: orange only for "waits for your decision".
 
 **Light and dark theme:** both colour schemes of the iX theme are loaded and the `data-ix-color-schema`
 attribute picks one. The choice is kept in the browser; without one, the system setting decides. A small
-script in `index.html` applies it before the first paint, so the page never flashes in the wrong colours. The
+script (`public/theme.js`, a file so the Content-Security-Policy can forbid inline scripts) applies it before the first paint, so the page never flashes in the wrong colours. The
 app's own styles use only theme tokens (plus a light petrol tint in the light theme), so both schemes follow.
 
-**Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail, after one
-more question. The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
+**Turning a photo before upload:** chosen photos wait in a tray where each can be turned a quarter at a time
+(or left out) before they are sent; the turns go with the upload and the server stores the photo turned, so a
+sideways label is read once instead of being tried three ways.
+
+**Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail. For six
+seconds it can be undone: the screen waits before it sends the removal, so undoing only forgets the request
+and nothing has to be put back (leaving the page sends it at once). The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
 decided again from the readings left, so a conflict caused by the wrong photo goes with it. A value a person
-confirmed stays: it was their decision, not a reading. A photo still being read cannot be removed (its
+confirmed stays, unless they took it from a reading of that photo alone: then it goes back to review (the
+value waits in the input to be checked), and the history says which field. A photo still being read cannot be removed (its
 readings would come back), and neither can a photo of an approved device. The record is saved before the file
 is deleted, so a failure can leave a file without a record, never a record without its file.
+
+**Correcting and deleting an order:** the customer and the cubicle type can be corrected; the history says what
+changed. The order number is the order's identity (links, report file names, history), so it is not edited: an
+order with a wrong number is deleted and created again. Deleting needs the order number typed in, takes the
+order with its panels, breakers, photos, readings and history (the deletion itself goes to the log), and is
+refused while a breaker is approved or still being read.
 
 **Removing panels and devices:** a panel or a breaker added by mistake can be removed, after one more
 question, with its photos, their files and everything read from them; a panel goes with all its breakers or
@@ -137,10 +158,32 @@ not at all. An approved breaker is someone's checked work, so it must be reopene
 photos are still being read (or whose LLM answer is awaited) is refused, because the worker could still write
 to it. The breakers of a panel are numbered by position, so "Circuit breaker 2" becomes 1 when the first goes.
 
+**Taking a decision back:** a value chosen by mistake can be taken back (**Undo choice**); the field is decided
+from its readings again (`DELETE .../fields/{name}/confirmation`).
+
+**History:** every change writes a line saying who did what and when: photos uploaded, read or removed,
+values confirmed (with the value) or taken back, approvals, removals and report downloads. The line is written in the same
+transaction as the change, so the history and the order can never disagree; it is never edited, and goes
+only when its order is deleted. A removed
+breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle; on the order
+page each line names its breaker.
+
+**Search:** besides filtering the order list, the search box finds devices in every order by part of their
+ID number, MLFB, serial number or yellow label ("which panel holds ...789012?"), from three characters on. Only decided
+values are searched, not readings nobody kept; `%` and `_` are searched as they are.
+
+**Photos of another breaker:** a check no single field can make. Different ID numbers (or MLFBs) read on
+different photos mean a photo of another breaker probably got in; a warning names the photos, and removing the
+wrong one removes the conflict. It does not block approval. The app reads and records what is on the label; it
+does not check values against the product catalog (e.g. whether the rated current matches the MLFB), since
+the brief does not ask for it.
+
 **Customer report:** the order's list is made in the customer's own format (the "PL" sheet): a header with
 order, customer, cubicle type and who checked it, then pages of seven panel blocks. A block is one breaker:
 the yellow label on two lines without its dashes (`-QA1 / -MCB01` → `QA1`, `MCB01`), the rated current, the
-ID number, the MLFB and the option codes after `Z `. A panel marked as having no devices carries the
+ID number, the MLFB and the option codes after `Z `. A current transformer fills the same block with its
+yellow label and ratio, and its serial number in the ID cell; a voltage transformer with its yellow label and
+serial number. A panel marked as having no devices carries the
 customer's own sentence; a panel with two breakers gets two blocks. The ID cell is green when a person
 confirmed it, white when it was only read reliably. "Controlled by" names the people who approved devices.
 Every rule of this lives in one place in the core (`domain/report.py`); the Excel and the PDF writer only draw
@@ -149,6 +192,13 @@ font that has the Turkish letters, so no office suite is needed in the image. A 
 before the order is finished: it is then a draft, marked on every page and in its file name, and a device
 that is not approved shows no values. Every Excel cell is written as text, so a value starting with `=` can
 never run as a formula (formula injection). Reports are made on request and never stored or cached.
+
+**Screens in Docker:** the frontend image builds the screens and serves them with nginx (unprivileged), which
+also passes `/api` to the backend, so the browser talks to one origin. nginx adds the security headers (a
+Content-Security-Policy without inline scripts, `X-Frame-Options`, `nosniff`, `no-referrer`, a
+`Permissions-Policy` that allows only the camera) and limits each address to 30 API requests a second. The
+API sets its own basic headers and `Cache-Control: no-store` too, for when it is reached directly. See
+[docs/security.md](docs/security.md).
 
 **Docker image:** one image runs the API and the reading worker. The OCR models are downloaded at build time
 and baked into it (133 MB of about 1.6 GB), so a container starts without internet access and every copy runs
@@ -161,7 +211,9 @@ with oneDNN turned on (Paddle issue #77340, fixed but not released yet), so oneD
 **Data privacy:** Company photos and documents are never committed to this repository.
 Tests, examples and this README use made-up order, ID and serial numbers.
 
-**Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog.
+**Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog. The
+customer's sample list holds only breakers, so where transformers go in it is my assumption. The transformer
+formats come from six sample photos of three makers.
 The ID number (`OE/` + 12 digits), the order number (10 digits) and the yellow label format come from
 the sample photos only. A value that doesn't match is not dropped: it goes to the user, who can still
 confirm it with a warning.
@@ -172,10 +224,11 @@ confirm it with a warning.
 .
 ├── backend/
 │   ├── app/core/
-│   │   ├── domain/    # order, panel, device, photo and field status rules, format rules, report layout
+│   │   ├── domain/    # order, panel, device, photo and field rules, formats, report layout, warnings, history
 │   │   ├── ports/     # interfaces for OCR, vision LLM, photo storage, order repository, reading queue,
 │   │   │              # report writers, sign-in
-│   │   └── use_cases/ # orders, photos, reading one photo, second opinion, review and approval, lists, report
+│   │   └── use_cases/ # orders, photos, reading, second opinion, review and approval, lists, search, history,
+│   │                  # report
 │   ├── app/adapters/inbound/api/           # FastAPI routes, request/response schemas, error mapping
 │   ├── app/adapters/outbound/persistence/  # PostgreSQL tables, order repository and reading queue
 │   ├── app/adapters/outbound/storage/      # photo checks, cleaning and storage on disk
@@ -191,18 +244,21 @@ confirm it with a warning.
 │   │                   # integration tests against PostgreSQL
 │   └── Dockerfile      # image for the API and the worker, with the OCR models baked in
 ├── frontend/           # React + TypeScript + Siemens iX
+│   ├── Dockerfile      # builds the screens, serves them with nginx
+│   ├── nginx.conf      # one origin: screens and /api; rate limit
+│   ├── security-headers.inc  # Content-Security-Policy and other headers
 │   └── src/
 │       ├── api/        # the only code that talks to the backend; types generated from OpenAPI
 │       ├── session/    # demo sign-in
-│       ├── common/     # page header, status chips, theme switch, image loading
-│       ├── orders/     # order list and order page
+│       ├── common/     # page header, status chips, theme switch, image loading, history
+│       ├── orders/     # order list, breaker search, order page, report menu
 │       └── devices/    # device page: photos, photo and crop viewers, fields and their review
-├── docs/
+├── docs/               # architecture, reading and review, security, user guide
 ├── experiments/        # OCR engine comparison, not used by the app
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
 │   ├── easyocr/        # same for EasyOCR (separate env, both ship OpenCV)
 │   └── evaluation/     # field extraction rules, tests, scoring against hand-written labels
-├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API and the worker, reachable only from localhost
+├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API, the worker and the screens, localhost only
 ├── Makefile            # shortcuts for running, local development, migrations and backups
 ├── .env.example
 └── CHANGELOG.md
@@ -216,11 +272,11 @@ builds reuse the cached layers and take seconds.
 
 ```bash
 cp .env.example .env   # change the password in all three places (letters, digits, - _ . ~ only)
-make up                # db, then migrations, then the API and the reading worker
+make up                # db, then migrations, then the API, the reading worker and the screens
 ```
 
-Open http://localhost:8000/docs, click **Authorize** and enter `Demo ali`, or start the screens with
-`make dev-ui` and open http://localhost:5173. Photos are kept in `data/photos` (git-ignored), shared by the
+Open http://localhost:8080 and sign in as `ali`. The API's own documentation is at http://localhost:8000/docs
+(**Authorize** with `Demo ali`). Photos are kept in `data/photos` (git-ignored), shared by the
 API and the worker. Under emulation on a Mac the worker reads a photo much more slowly than natively; for
 day-to-day work use the local setup below.
 
@@ -235,6 +291,7 @@ day-to-day work use the local setup below.
 | `make db-backup` | Dump the database to `data/backups/` (git-ignored) |
 | `make db-restore FILE=...` | Put a backup back |
 | `make db-check-migrations` | In a throwaway database: all migrations up, all down, up again, then compare with the code |
+| `make audit` | Look for known vulnerabilities in the backend and frontend dependencies |
 
 Do not run `docker compose config` without `--quiet`: it prints the resolved file, passwords included.
 
@@ -295,7 +352,9 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | GET | `/api/health` | Liveness check |
 | GET | `/api/me` | Who the sign-in header belongs to |
 | GET / POST | `/api/orders` | List orders with counts / create an order |
-| GET | `/api/orders/{order_no}` | One order with its panels, devices and fields |
+| GET | `/api/orders/{order_no}` | One order with its panels, devices, fields and warnings |
+| GET | `/api/orders/{order_no}/history` | Who did what, newest first (`?device_id=` for one device) |
+| GET | `/api/devices?q=` | Breakers in every order by part of their ID, MLFB or yellow label |
 | POST | `/api/orders/{order_no}/panels` | Add a panel |
 | POST | `/api/orders/{order_no}/panels/{number}/no-devices` | Mark a panel as having no devices |
 | DELETE | `/api/orders/{order_no}/panels/{number}` | Remove a panel with its devices (`409` while one is approved or busy) |

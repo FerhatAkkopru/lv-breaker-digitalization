@@ -6,7 +6,7 @@ export function localTime(iso: string | null | undefined): string {
 }
 
 /** The backend records the reading worker's changes under this name (READER in the backend). */
-const READER = 'OCR'
+export const READER = 'OCR'
 
 /** Who made the last change, in words: a person's name, or the automatic reading of photos. */
 export function changedBy(name: string | null | undefined): string {

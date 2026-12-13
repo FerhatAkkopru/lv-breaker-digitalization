@@ -59,6 +59,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Devices
+         * @description Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+         *
+         *     `q` needs 3 characters at least; shorter text finds nothing.
+         */
+        get: operations["search_devices_api_devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_no}": {
         parameters: {
             query?: never;
@@ -68,6 +90,37 @@ export interface paths {
         };
         /** Get Order */
         get: operations["get_order_api_orders__order_no__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Order
+         * @description Delete an order with its panels, devices, photos, readings and history.
+         *
+         *     Refused while a breaker is approved (`409 order_has_approved_devices`, reopen it first) or still being read
+         *     (`409 device_busy`).
+         */
+        delete: operations["delete_order_api_orders__order_no__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Order
+         * @description Correct the customer or the cubicle type. The order number cannot change: delete the order instead.
+         */
+        patch: operations["edit_order_api_orders__order_no__patch"];
+        trace?: never;
+    };
+    "/api/orders/{order_no}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get History
+         * @description Who did what in the order, newest first (at most 200); only one device's entries with `device_id`.
+         */
+        get: operations["get_history_api_orders__order_no__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -269,6 +322,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_no}/devices/{device_id}/fields/{field_name}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Field Confirmation
+         * @description Take a person's decision on a field back; the field is decided from its readings again.
+         */
+        delete: operations["undo_field_confirmation_api_orders__order_no__devices__device_id__fields__field_name__confirmation_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_no}/devices/{device_id}/approve": {
         parameters: {
             query?: never;
@@ -350,7 +423,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Photo Region */
+        /**
+         * Get Photo Region
+         * @description The region a value was read from, turned `turn` quarters clockwise so its text stands upright.
+         */
         get: operations["get_photo_region_api_photos__stored_name__crop_get"];
         put?: never;
         post?: never;
@@ -364,6 +440,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Action
+         * @enum {string}
+         */
+        Action: "order_created" | "order_edited" | "panel_added" | "panel_marked_empty" | "panel_removed" | "device_added" | "device_removed" | "photos_uploaded" | "photo_read" | "photo_failed" | "photo_retried" | "photo_removed" | "second_opinion" | "field_confirmed" | "field_undone" | "device_approved" | "device_reopened" | "report_downloaded";
         /** AddDeviceRequest */
         AddDeviceRequest: {
             device_type: components["schemas"]["DeviceType"];
@@ -380,6 +461,11 @@ export interface components {
              * @description photos of the same device (PHOTOS_PER_UPLOAD at most)
              */
             files: string[];
+            /**
+             * Turns
+             * @description per photo, in order: quarter turns clockwise to store it upright (0-3); none: as taken
+             */
+            turns?: number[] | null;
         };
         /** ConfirmFieldRequest */
         ConfirmFieldRequest: {
@@ -415,6 +501,29 @@ export interface components {
             id: string;
             order: components["schemas"]["OrderResponse"];
         };
+        /** DeviceMatchResponse */
+        DeviceMatchResponse: {
+            /** Order No */
+            order_no: string;
+            /** Customer */
+            customer: string;
+            /** Panel Number */
+            panel_number: number;
+            /** Device Number */
+            device_number: number;
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            device_type: components["schemas"]["DeviceType"];
+            /** Approved */
+            approved: boolean;
+            /** Field */
+            field: string;
+            /** Value */
+            value: string;
+        };
         /** DeviceResponse */
         DeviceResponse: {
             /**
@@ -440,12 +549,31 @@ export interface components {
             photos: components["schemas"]["PhotoResponse"][];
             /** Fields */
             fields: components["schemas"]["FieldResponse"][];
+            /** Warnings */
+            warnings: components["schemas"]["DeviceWarningResponse"][];
         };
         /**
          * DeviceType
          * @enum {string}
          */
-        DeviceType: "circuit_breaker";
+        DeviceType: "circuit_breaker" | "current_transformer" | "voltage_transformer";
+        /** DeviceWarningResponse */
+        DeviceWarningResponse: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "mixed_photos";
+            /** Message */
+            message: string;
+        };
+        /** EditOrderRequest */
+        EditOrderRequest: {
+            /** Customer */
+            customer: string;
+            /** Cubicle Type */
+            cubicle_type: string;
+        };
         /** ErrorResponse */
         ErrorResponse: {
             /** Error */
@@ -465,6 +593,8 @@ export interface components {
             label: string;
             /** Required */
             required: boolean;
+            /** Identity */
+            identity: boolean;
             /** Value */
             value: string | null;
             /**
@@ -482,6 +612,23 @@ export interface components {
             format_override: boolean;
             /** Readings */
             readings: components["schemas"]["ReadingResponse"][];
+        };
+        /** HistoryEntryResponse */
+        HistoryEntryResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** User */
+            user: string;
+            action: components["schemas"]["Action"];
+            /** Panel Number */
+            panel_number: number | null;
+            /** Device Id */
+            device_id: string | null;
+            /** Detail */
+            detail: string | null;
         };
         /** MeResponse */
         MeResponse: {
@@ -748,6 +895,46 @@ export interface operations {
             };
         };
     };
+    search_devices_api_devices_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceMatchResponse"][];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_order_api_orders__order_no__get: {
         parameters: {
             query?: never;
@@ -766,6 +953,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_order_api_orders__order_no__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_order_api_orders__order_no__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_history_api_orders__order_no__history_get: {
+        parameters: {
+            query?: {
+                device_id?: string | null;
+            };
+            header?: never;
+            path: {
+                order_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntryResponse"][];
                 };
             };
             /** @description Invalid request or value */
@@ -1235,6 +1550,50 @@ export interface operations {
             };
         };
     };
+    undo_field_confirmation_api_orders__order_no__devices__device_id__fields__field_name__confirmation_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+                device_id: string;
+                field_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     approve_device_api_orders__order_no__devices__device_id__approve_post: {
         parameters: {
             query?: never;
@@ -1409,6 +1768,7 @@ export interface operations {
                 y1: number;
                 x2: number;
                 y2: number;
+                turn?: number;
             };
             header?: never;
             path: {

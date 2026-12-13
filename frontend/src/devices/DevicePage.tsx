@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxIconButton, IxMessageBar, IxSpinner } from '@siemens/ix-react'
 import { ApiError, type Device, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ConfirmRow from '../common/ConfirmRow'
+import HistoryList from '../common/HistoryList'
 import ErrorBar from '../common/ErrorBar'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
 import { useMediaQuery, WIDE } from '../common/useMediaQuery'
-import { DEVICE_TYPE_LABEL } from '../orders/labels'
+import { deviceTitle } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
 import FieldList from './FieldList'
+import DeviceWarnings from './DeviceWarnings'
 import { deviceIdentity } from './identity'
 import { removeBlocker } from './removable'
 import FieldReview, { type Decision } from './FieldReview'
 import PhotoStrip from './PhotoStrip'
 import PhotoViewer from './PhotoViewer'
 import SecondOpinionBar from './SecondOpinionBar'
-
-addIcons({ iconTrashcan })
+import { useDelayedRemoval } from './useDelayedRemoval'
 
 /** Why the device cannot be approved yet, in words; null when it can. The backend checks the same rules. */
-function approveBlocker(device: Device, waiting: number): string | null {
+function approveBlocker(device: Device, waiting: number, removing: number): string | null {
   const open = device.fields_needing_review.length
+  if (removing > 0) return 'Wait until the removed photo is gone, or undo it'
   if (waiting > 0) return `Wait until ${waiting === 1 ? 'the photo is' : `all ${waiting} photos are`} read`
   if (device.photos.length === 0) return 'Add photos of the labels first'
   if (open > 0) return `${open} ${open === 1 ? 'field needs' : 'fields need'} your decision`
@@ -43,8 +44,8 @@ export default function DevicePage() {
   const [askingRemove, setAskingRemove] = useState(false)
   const navigate = useNavigate()
 
-  const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
-    api.uploadPhotos(orderNo, etag, deviceId, files, setProgress),
+  const upload = useOrderChange(orderNo, (api, etag, { files, turns }: { files: File[]; turns: number[] }) =>
+    api.uploadPhotos(orderNo, etag, deviceId, files, setProgress, turns),
   )
   const retry = useOrderChange(orderNo, (api, etag, photoId: string) =>
     api.retryPhoto(orderNo, etag, deviceId, photoId),
@@ -55,11 +56,15 @@ export default function DevicePage() {
   const confirm = useOrderChange(orderNo, (api, etag, input: Decision & { field: string }) =>
     api.confirmField(orderNo, etag, deviceId, input.field, input.value, input.acceptInvalidFormat),
   )
+  const undo = useOrderChange(orderNo, (api, etag, field: string) =>
+    api.undoConfirmation(orderNo, etag, deviceId, field),
+  )
   const approve = useOrderChange(orderNo, (api, etag) => api.approveDevice(orderNo, etag, deviceId))
   const reopen = useOrderChange(orderNo, (api, etag) => api.reopenDevice(orderNo, etag, deviceId))
   const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
   const removeDevice = useOrderChange(orderNo, (api, etag) => api.removeDevice(orderNo, etag, deviceId))
-  const changes = [upload, retry, remove, confirm, approve, reopen, askAgain, removeDevice]
+  const changes = [upload, retry, remove, confirm, undo, approve, reopen, askAgain, removeDevice]
+  const removal = useDelayedRemoval((photoId) => remove.mutateAsync(photoId))
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
@@ -83,7 +88,7 @@ export default function DevicePage() {
   const index = panel?.devices.findIndex((device) => device.id === deviceId) ?? -1
   const device = panel?.devices[index]
 
-  const title = device ? `${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}` : 'Device'
+  const title = device && panel ? deviceTitle(panel.devices, device) : 'Device'
   const crumbs = [
     { label: 'Orders', to: '/orders' },
     { label: `Order ${orderNo}`, to: `/orders/${orderNo}` },
@@ -113,7 +118,7 @@ export default function DevicePage() {
       : []
   const refusedLabels = refusedFields.map((name) => fields.find((field) => field.name === name)?.label ?? name)
 
-  const blocker = device ? approveBlocker(device, waiting) : null
+  const blocker = device ? approveBlocker(device, waiting, removal.waiting.length) : null
   const identity = device ? deviceIdentity(device) : []
   const busy = approve.isPending || reopen.isPending || confirm.isPending
 
@@ -150,12 +155,12 @@ export default function DevicePage() {
     )
   }
 
-  function startUpload(files: File[]) {
+  function startUpload(files: File[], turns: number[]) {
     resetAll()
     setRejected(null)
     setSending(files.length)
     setProgress(0)
-    upload.mutate(files, { onSettled: () => setProgress(null) })
+    upload.mutate({ files, turns }, { onSettled: () => setProgress(null) })
   }
 
   const status = device && (
@@ -208,13 +213,18 @@ export default function DevicePage() {
 
   const review = selectedField && device && (
     <FieldReview
-      key={selectedField.name}
+      // a new start when the field's situation changes, e.g. a decision taken back or a photo removed
+      key={`${selectedField.name}:${selectedField.status}:${selectedField.readings.length}`}
       field={selectedField}
       photos={device.photos}
       editable={device.status === 'draft'}
-      busy={confirm.isPending}
+      busy={confirm.isPending || undo.isPending}
       error={confirm.error}
       onDecide={(decision) => decide(selectedField, decision)}
+      onUndo={() => {
+        resetAll()
+        undo.mutate(selectedField.name)
+      }}
       onDismiss={() => confirm.reset()}
       onOpenPhoto={setViewing}
     />
@@ -263,7 +273,7 @@ export default function DevicePage() {
                     ? `Remove ${title}?`
                     : `Remove ${title} with its ${device.photos.length === 1 ? 'photo' : `${device.photos.length} photos`} and everything read from them?`
                 }
-                confirmLabel="Remove breaker"
+                confirmLabel="Remove device"
                 busy={removeDevice.isPending}
                 onCancel={() => setAskingRemove(false)}
                 onConfirm={startRemoveDevice}
@@ -277,6 +287,7 @@ export default function DevicePage() {
                 askAgain.mutate(undefined)
               }}
             />
+            <DeviceWarnings device={device} />
             {refusedLabels.length > 0 && (
               <IxMessageBar type="warning">
                 Not approved: {refusedLabels.join(', ')} {refusedLabels.length === 1 ? 'still needs' : 'still need'} a
@@ -301,11 +312,12 @@ export default function DevicePage() {
               onUpload={startUpload}
               onRejected={setRejected}
               onOpen={setViewing}
-              removing={remove.isPending}
+              removed={removal.waiting}
               onRemove={(photoId) => {
                 resetAll()
-                remove.mutate(photoId)
+                removal.remove(photoId)
               }}
+              onUndoRemove={removal.undo}
             />
 
             {device.photos.length > 0 && (
@@ -323,6 +335,7 @@ export default function DevicePage() {
 
               </>
             )}
+            <HistoryList orderNo={orderNo} version={data?.version} deviceId={device.id} />
           </>
         )}
       </div>

@@ -9,18 +9,30 @@ from app.core.domain.entities import PhotoStatus
 from app.core.domain.errors import (
     ConcurrentModification,
     DeviceAlreadyApproved,
+    DeviceBusy,
     InvalidPhoto,
+    OrderHasApprovedDevices,
+    OrderNotFound,
     PhotoBeingRead,
     PhotoNotFailed,
     PhotoNotPending,
     PhotosStillBeingRead,
 )
 from app.core.domain.fields import FieldStatus, Source
+from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, RemoveDevice, RemovePanel
+from app.core.use_cases.manage_orders import (
+    AddDevice,
+    AddPanel,
+    CreateOrder,
+    DeleteOrder,
+    EditOrder,
+    RemoveDevice,
+    RemovePanel,
+)
 from app.core.use_cases.read_photo import READER, FailPhotoReading, ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from tests.unit.core.fakes import FakeOcrReader, FakeVisionReader, InMemoryOrderRepository, InMemoryPhotoStorage
 
 ORDER_NO = "1234567890"
@@ -38,7 +50,7 @@ VALUES = {
 
 
 def detected(name, confidence=0.99, box=None, value=None) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, False, None, box)
+    return DetectedField(name, value or VALUES[name], confidence, False, box)
 
 
 STRONG_OCR = {
@@ -94,6 +106,14 @@ def test_upload_stores_the_photos_and_queues_them_without_reading(orders, storag
     assert [photo.status for photo in device.photos] == [PhotoStatus.PENDING, PhotoStatus.PENDING]
     assert all(field.readings == [] for field in device.fields.values())
     assert set(storage.files.values()) == {FRONT, SIDE}
+
+
+def test_each_photo_is_stored_turned_as_the_person_turned_it(orders, storage):
+    device_id = setup_device(orders)
+
+    AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, [FRONT, SIDE], user="tester", turns=[1, 0])
+
+    assert sorted(storage.files.values()) == sorted([FRONT + b"~1", SIDE])
 
 
 def test_an_invalid_photo_rejects_the_whole_upload_and_leaves_no_files(orders):
@@ -463,3 +483,95 @@ def test_removing_a_panel_deletes_the_photo_files_of_all_its_devices(orders, sto
 
     assert orders.get(ORDER_NO).panels == {}
     assert storage.files == {}
+
+
+
+# --- correcting and deleting an order ---------------------------------------
+
+
+def test_correcting_the_customer_is_saved_and_recorded(orders):
+    CreateOrder(orders).execute(ORDER_NO, "Old customer", "S8", user="tester")
+
+    EditOrder(orders).execute(ORDER_NO, "  New customer ", "S8", user="ali")
+
+    order = orders.get(ORDER_NO)
+    assert (order.customer, order.cubicle_type, order.last_changed_by) == ("New customer", "S8", "ali")
+    latest = orders.history(ORDER_NO, None, 1)[0]
+    assert (latest.user, latest.action, latest.detail) == ("ali", Action.ORDER_EDITED, "customer: New customer")
+
+
+def test_saving_the_details_unchanged_changes_nothing(orders):
+    CreateOrder(orders).execute(ORDER_NO, "Customer", "S8", user="tester")
+    saves = orders.save_count
+
+    EditOrder(orders).execute(ORDER_NO, "Customer", "S8", user="ali")
+
+    assert orders.save_count == saves
+    assert orders.get(ORDER_NO).version == 1
+
+
+def test_editing_an_order_someone_changed_since_is_refused(orders):
+    CreateOrder(orders).execute(ORDER_NO, user="tester")
+    AddPanel(orders).execute(ORDER_NO, 1, user="ayse")  # version 1 -> 2 while Ali looks at version 1
+
+    with pytest.raises(ConcurrentModification):
+        EditOrder(orders).execute(ORDER_NO, "Customer", "", user="ali", expected_version=1)
+
+
+def test_deleting_an_order_removes_it_with_its_photo_files_and_history(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+    read_all(orders, storage, device_id, photo_ids)
+
+    DeleteOrder(orders, storage).execute(ORDER_NO, user="ali")
+
+    assert orders.get(ORDER_NO) is None
+    assert storage.files == {}
+    assert orders.history(ORDER_NO, None, 10) == []
+    with pytest.raises(OrderNotFound):
+        DeleteOrder(orders, storage).execute(ORDER_NO, user="ali")
+
+
+def test_an_order_with_approved_work_is_deleted_only_after_reopening_it(orders, storage):
+    device_id, photo_ids = upload(orders, storage)
+    read_all(orders, storage, device_id, photo_ids)
+    ApproveDevice(orders).execute(ORDER_NO, device_id, user="ali")
+
+    with pytest.raises(OrderHasApprovedDevices):
+        DeleteOrder(orders, storage).execute(ORDER_NO, user="ali")
+    assert len(storage.files) == 2
+
+    ReopenDevice(orders).execute(ORDER_NO, device_id, user="ali")
+    DeleteOrder(orders, storage).execute(ORDER_NO, user="ali")
+    assert orders.get(ORDER_NO) is None
+
+
+def test_an_order_whose_photos_are_still_being_read_cannot_be_deleted(orders, storage):
+    upload(orders, storage)  # not read yet: the worker could still write to it
+
+    with pytest.raises(DeviceBusy):
+        DeleteOrder(orders, storage).execute(ORDER_NO, user="ali")
+    assert orders.get(ORDER_NO) is not None
+
+
+def test_deleting_an_order_someone_changed_since_is_refused(orders, storage):
+    CreateOrder(orders).execute(ORDER_NO, user="tester")
+    AddPanel(orders).execute(ORDER_NO, 1, user="ayse")
+
+    with pytest.raises(ConcurrentModification):
+        DeleteOrder(orders, storage).execute(ORDER_NO, user="ali", expected_version=1)
+    assert orders.get(ORDER_NO) is not None
+
+
+def test_the_reader_signs_its_history_lines_with_what_it_did():
+    orders, storage = InMemoryOrderRepository(), InMemoryPhotoStorage()
+    device_id, (front_id, side_id) = upload(orders, storage)
+    ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR)).execute(ORDER_NO, device_id, front_id)
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, side_id, "OCR crashed")
+
+    entries = orders.history(ORDER_NO, device_id, 10)
+    assert [(e.user, e.action, e.detail) for e in entries] == [
+        (READER, Action.PHOTO_FAILED, "photo 2: OCR crashed"),
+        (READER, Action.PHOTO_READ, "photo 1: 3 value(s) found"),
+        ("tester", Action.PHOTOS_UPLOADED, "2 photo(s)"),
+        ("tester", Action.DEVICE_ADDED, None),
+    ]

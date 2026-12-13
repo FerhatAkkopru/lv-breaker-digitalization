@@ -1,14 +1,17 @@
 """In-memory stand-ins for the ports, so use cases can be tested without OCR, an LLM or a database."""
 
 import copy
-from datetime import UTC, datetime
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID
 
 from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
+from app.core.domain.history import HistoryEntry
 from app.core.ports.ocr_reader import DetectedField
-from app.core.ports.order_repository import OrderSummary
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 from app.core.ports.reading_queue import ReadingJob
 from app.core.ports.vision_reader import VisionUnavailable
 
@@ -21,6 +24,7 @@ class InMemoryOrderRepository:
 
     def __init__(self) -> None:
         self._orders: dict[str, Order] = {}
+        self._history: dict[str, list[HistoryEntry]] = {}
         self.save_count = 0
 
     def get(self, order_no: str) -> Order | None:
@@ -43,14 +47,56 @@ class InMemoryOrderRepository:
         ]
         return sorted(summaries, key=lambda s: s.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
 
+    def find_devices(self, text: str, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        matches = []
+        newest_first = sorted(
+            self._orders.values(), key=lambda o: o.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True
+        )
+        for order in newest_first:
+            for number in sorted(order.panels):
+                panel_devices = order.panels[number].devices
+                for position, device in enumerate(panel_devices):
+                    # the number among the devices of its type in the panel, as on the screen
+                    of_type = sum(d.device_type is device.device_type for d in panel_devices[: position + 1])
+                    for name in sorted(fields):
+                        value = device.fields[name].value
+                        if value and text.upper() in value.upper():
+                            matches.append(
+                                DeviceMatch(
+                                    order.order_no, order.customer, number, of_type, device.id,
+                                    device.device_type.value, device.is_approved, name, value,
+                                )
+                            )
+                            break
+        return matches[:limit]
+
+    def delete(self, order_no: str, version: int) -> None:
+        stored = self._orders.get(order_no)
+        if stored is None:
+            raise OrderNotFound(order_no)
+        if stored.version != version:
+            raise ConcurrentModification(order_no)
+        del self._orders[order_no]
+        self._history.pop(order_no, None)
+
     def save(self, order: Order) -> None:
         stored = self._orders.get(order.order_no)
         if (stored.version if stored else 0) != order.version:
             raise ConcurrentModification(order.order_no)
         order.version += 1
         order.last_changed_at = datetime.now(UTC)
+        self.add_history(order.order_no, order.new_history)
+        order.new_history.clear()
         self._orders[order.order_no] = copy.deepcopy(order)
         self.save_count += 1
+
+    def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:
+        entries = [e for e in reversed(self._history.get(order_no, [])) if device_id is None or e.device_id == device_id]
+        return entries[:limit]
+
+    def add_history(self, order_no: str, entries: list[HistoryEntry]) -> None:
+        now = datetime.now(UTC)
+        self._history.setdefault(order_no, []).extend(replace(entry, at=now) for entry in entries)
 
 
 class InMemoryPhotoStorage:
@@ -60,16 +106,16 @@ class InMemoryPhotoStorage:
         self.files: dict[str, bytes] = {}
         self._clean = clean
 
-    def save(self, data: bytes) -> str:
+    def save(self, data: bytes, turn: int = 0) -> str:
         name = f"photo-{len(self.files) + 1}.jpg"
-        self.files[name] = self._clean(data)
+        self.files[name] = self._clean(data) + (f"~{turn}".encode() if turn else b"")  # the turn, to check it
         return name
 
     def load(self, stored_name: str) -> bytes:
         return self.files[stored_name]
 
-    def crop(self, stored_name: str, box) -> bytes:
-        return f"{stored_name}@{box}".encode()  # easy to recognise in a test
+    def crop(self, stored_name: str, box, turn: int = 0) -> bytes:
+        return f"{stored_name}@{box}".encode() + (f"~{turn}".encode() if turn else b"")  # easy to recognise
 
     def delete(self, stored_name: str) -> None:
         self.files.pop(stored_name, None)

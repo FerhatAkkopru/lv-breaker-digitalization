@@ -13,8 +13,8 @@ class DetectedField:
     value: str
     confidence: float
     corrected: bool  # characters were changed to fit the format (O -> 0 etc.)
-    crop: bytes | None  # the image region the value was read from, for a second opinion
-    box: Box | None = None  # where that region is on the photo, so the screen can show it next to the photo
+    box: Box | None = None  # the region of the photo it was read from: cut out for the screen and the LLM
+    turn: int = 0  # quarter turns clockwise that make the region's text upright (a label photographed sideways)
 
 
 class OcrReader(Protocol):

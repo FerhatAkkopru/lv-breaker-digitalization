@@ -3,6 +3,8 @@
 All values here are synthetic: no real order, ID or serial numbers are used.
 """
 
+import pytest
+
 from app.adapters.outbound.ocr.breaker_fields import (
     Line,
     extract_all,
@@ -11,6 +13,7 @@ from app.adapters.outbound.ocr.breaker_fields import (
     extract_mlfb,
     extract_mlfb_options,
     extract_yellow_label,
+    fit_answer,
     fit_template,
 )
 
@@ -152,3 +155,18 @@ def test_extract_all_returns_every_field_even_when_missing():
     assert set(results) == {"mlfb", "mlfb_options", "id_no", "in_rating", "yellow_label"}
     assert results["id_no"].value == "OE/123456789012"
     assert results["mlfb"] is None
+
+
+@pytest.mark.parametrize(
+    ("name", "answer", "fitted"),
+    [
+        ("mlfb", "3WA1110-3AE02-1AAO", "3WA1110-3AE02-1AA0"),
+        ("id_no", "0E123456789012", "OE/123456789012"),
+        ("in_rating", "1O00 A", "1000A"),
+        ("mlfb_options", "D8O F40", "D80 F40"),
+        ("yellow_label", "-QA1 / ABC01", "-QA1 / -ABC01"),
+        ("id_no", "no id here", None),
+    ],
+)
+def test_a_plain_answer_is_fitted_with_the_ocr_character_fixes(name, answer, fitted):
+    assert fit_answer(name, answer) == fitted

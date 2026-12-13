@@ -24,20 +24,21 @@ below are taken from there, so both always agree.
 """
 
 import re
-from dataclasses import dataclass
 
+from app.adapters.outbound.ocr.label_text import (  # noqa: F401 - Box, Line, fit_template: used by the tests too
+    DASH_LIKE,
+    DIGITS,
+    Box,
+    Extraction,
+    Line,
+    compact,
+    fit_template,
+    overlaps_horizontally,
+    same_row,
+    union,
+)
 from app.core.domain.formats import MLFB_3WA_TEMPLATE, OPTION_CODE_TEMPLATE
 
-Box = tuple[int, int, int, int]  # x1, y1, x2, y2 in pixels
-
-FIELDS = ("mlfb", "mlfb_options", "id_no", "in_rating", "yellow_label")
-
-DIGITS = "0123456789"
-# What a character must have been when the format expects a digit / a letter at its position
-TO_DIGIT = str.maketrans({"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "|": "1", "T": "1",
-                          "!": "1", "S": "5", "B": "8", "Z": "2", "G": "6", "A": "4"})
-TO_LETTER = str.maketrans({"0": "O", "1": "I", "5": "S", "8": "B", "2": "Z", "6": "G", "4": "A"})
-DASH_LIKE = "-~_=.'`"
 ID_SEPARATORS = "/I1L|\\"
 
 # Templates: D = digit, L = letter, any other character must appear as it is
@@ -50,77 +51,6 @@ IN_ANCHOR = re.compile(r"^[I1L|]N\s*(?:MAX)?$")
 IN_VALUE = re.compile(r"^([0-9OQDIL|T!SB]{3,4})\s*A$")
 YELLOW_FIRST_LINE = re.compile(r"^Q[A4][0-9IL|]{1,2}$")
 OPTIONS_PREFIX = re.compile(r"^[Z2]\s*[=\-~_]\s*")
-
-
-@dataclass(frozen=True)
-class Line:
-    text: str
-    score: float
-    box: Box
-
-    @property
-    def center_y(self) -> float:
-        return (self.box[1] + self.box[3]) / 2
-
-    @property
-    def height(self) -> int:
-        return max(self.box[3] - self.box[1], 1)
-
-
-@dataclass(frozen=True)
-class Extraction:
-    value: str
-    score: float      # OCR confidence of the line(s) the value came from (the lowest one)
-    raw: str          # the text as the OCR engine read it
-    corrected: bool   # True if characters had to be fixed or added to fit the format
-    box: Box          # where on the photo the value was read (all lines it came from)
-
-
-def union(*lines: Line) -> Box:
-    return (
-        min(line.box[0] for line in lines),
-        min(line.box[1] for line in lines),
-        max(line.box[2] for line in lines),
-        max(line.box[3] for line in lines),
-    )
-
-
-def compact(text: str) -> str:
-    """Uppercase and remove all whitespace."""
-    return re.sub(r"\s+", "", text.upper())
-
-
-def fit_template(text: str, template: str) -> str | None:
-    """Return text fixed to the template, or None if it cannot fit."""
-    if len(text) != len(template):
-        return None
-
-    fixed = []
-    for char, expected in zip(text, template):
-        if expected == "D":
-            char = char.translate(TO_DIGIT)
-            if char not in DIGITS:
-                return None
-        elif expected == "L":
-            char = char.translate(TO_LETTER)
-            if not ("A" <= char <= "Z"):
-                return None
-        elif char != expected:
-            if expected == "-" and char in DASH_LIKE:
-                char = expected
-            else:
-                return None
-        fixed.append(char)
-    return "".join(fixed)
-
-
-def same_row(a: Line, b: Line) -> bool:
-    return abs(a.center_y - b.center_y) < max(a.height, b.height) * 0.6
-
-
-def overlaps_horizontally(a: Line, b: Line) -> bool:
-    margin = a.height
-    return a.box[0] - margin <= b.box[2] and b.box[0] <= a.box[2] + margin
 
 
 def extract_mlfb(lines: list[Line]) -> Extraction | None:
@@ -279,3 +209,30 @@ def extract_all(lines: list[Line]) -> dict[str, Extraction | None]:
         "in_rating": extract_in_rating(lines),
         "yellow_label": extract_yellow_label(lines),
     }
+
+
+def fit_answer(name: str, text: str) -> str | None:
+    """A value given as plain text (the vision LLM's answer) fitted to the field's format with the same
+    character fixes as OCR text: "3WA1110-3AE02-1AAO" -> "...-1AA0", "-QA1 / ABC01" -> "-QA1 / -ABC01".
+    None if it cannot be made to fit; the caller then keeps the text as it was, for a person to judge."""
+    text = text.strip()
+    if not text:
+        return None
+    if name == "in_rating":
+        match = IN_VALUE.match(compact(text)) or IN_INLINE.search(text.upper())
+        digits = fit_template(match.group(1), "D" * len(match.group(1))) if match else None
+        return f"{digits}A" if digits else None
+    if name == "yellow_label":
+        parts = [part for part in text.split("/") if part.strip()]
+        lines = [Line(part, 1.0, (0, 20 * row, 100, 20 * row + 10)) for row, part in enumerate(parts)]
+        found = extract_yellow_label(lines)
+    elif name == "mlfb_options":
+        prefixed = text if OPTIONS_PREFIX.match(text.upper()) else f"Z= {text}"
+        found = extract_mlfb_options([Line(prefixed, 1.0, (0, 0, 100, 10))])
+    elif name == "mlfb":
+        found = extract_mlfb([Line(text, 1.0, (0, 0, 100, 10))])
+    elif name == "id_no":
+        found = extract_id([Line(text, 1.0, (0, 0, 100, 10))])
+    else:
+        return None
+    return found.value if found else None

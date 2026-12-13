@@ -15,11 +15,12 @@ from uuid import UUID
 from app.core.domain.entities import Device, DeviceStatus, Order
 from app.core.domain.errors import ConcurrentModification, DeviceAlreadyApproved, PhotosStillBeingRead
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, FieldStatus, Reading, Source
+from app.core.domain.history import Action
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.photo_storage import PhotoStorage
 from app.core.ports.vision_reader import VisionReader, VisionUnavailable
+from app.core.use_cases.as_reader import READER, change_as_reader
 from app.core.use_cases.common import get_order
-from app.core.use_cases.as_reader import change_as_reader
 
 
 def fields_to_ask(device: Device) -> list[str]:
@@ -70,7 +71,7 @@ class AskSecondOpinion:
             located = [r for r in device.fields[name].readings if r.source is Source.OCR and r.box and r.photo_id]
             best = max(located, key=lambda reading: reading.confidence or 0.0)
             try:
-                crop = self._storage.crop(device.photo(best.photo_id).stored_name, best.box)
+                crop = self._storage.crop(device.photo(best.photo_id).stored_name, best.box, best.turn)
             except ValueError:
                 continue  # the region is not on the photo; a person reads it
             try:
@@ -79,7 +80,7 @@ class AskSecondOpinion:
                 failure = unavailable.reason
                 break
             if value:
-                answers.append((name, Reading(value, Source.LLM, best.photo_id, box=best.box)))
+                answers.append((name, Reading(value, Source.LLM, best.photo_id, box=best.box, turn=best.turn)))
 
         if not answers and failure == device.second_opinion_error and not device.second_opinion_pending:
             return failure  # nothing new to save
@@ -92,11 +93,18 @@ class AskSecondOpinion:
                 return changed  # approved meanwhile: the person's decision stands, only stop waiting
             changed = changed or device.second_opinion_error != failure
             device.second_opinion_error = failure
+            answered = []
             for name, reading in answers:
                 field = device.fields[name]
                 if field.status is FieldStatus.NEEDS_REVIEW and not field.has_reading_from(Source.LLM):
                     device.add_reading(name, reading, threshold=self._threshold)
+                    answered.append(field.spec.label)
                     changed = True
+            if answered or failure:
+                detail = f"answered: {', '.join(answered)}" if answered else ""
+                if failure:
+                    detail += ("; " if detail else "") + f"no answer: {failure}"
+                current.record(READER, Action.SECOND_OPINION, device_id=device_id, detail=detail)
             return changed
 
         self._save(order_no, apply)

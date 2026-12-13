@@ -15,12 +15,14 @@ from uuid import UUID
 
 from app.core.domain.entities import Order, PhotoStatus
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Reading, Source
+from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField, OcrReader
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.photo_storage import PhotoStorage
 from app.core.ports.vision_reader import VisionReader
 from app.core.use_cases.as_reader import MAX_ERROR_LENGTH, READER, change_as_reader  # noqa: F401 - READER is used by callers
 from app.core.use_cases.common import get_order
+from app.core.use_cases.device_photos import photo_label
 from app.core.use_cases.second_opinion import AskSecondOpinion, fields_to_ask
 
 class ReadPhoto:
@@ -55,7 +57,11 @@ class ReadPhoto:
                 return False  # e.g. read by another worker after a lease ran out
             for found in detected:
                 device.add_reading(found.name, self._ocr_reading(found, photo_id), threshold=self._threshold)
+            label = photo_label(device, photo_id)
             device.finish_reading(photo_id)
+            current.record(
+                READER, Action.PHOTO_READ, device_id=device_id, detail=f"{label}: {len(detected)} value(s) found"
+            )
             # The last photo: if the LLM will be asked, say so in the same save, so the screen keeps
             # looking until the answers arrive.
             device.second_opinion_pending = bool(
@@ -71,7 +77,7 @@ class ReadPhoto:
 
     @staticmethod
     def _ocr_reading(found: DetectedField, photo_id: UUID) -> Reading:
-        return Reading(found.value, Source.OCR, photo_id, found.confidence, found.corrected, found.box)
+        return Reading(found.value, Source.OCR, photo_id, found.confidence, found.corrected, found.box, found.turn)
 
 
 class FailPhotoReading:
@@ -88,6 +94,8 @@ class FailPhotoReading:
             if device.photo(photo_id).status is not PhotoStatus.PENDING:
                 return False
             device.fail_reading(photo_id, message)
+            label = photo_label(device, photo_id)
+            current.record(READER, Action.PHOTO_FAILED, device_id=device_id, detail=f"{label}: {message}")
             return True
 
         return change_as_reader(self._orders, order_no, fail)

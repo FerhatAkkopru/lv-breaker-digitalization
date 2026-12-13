@@ -37,15 +37,17 @@ from app.core.use_cases.manage_orders import (
     AddDevice,
     AddPanel,
     CreateOrder,
+    DeleteOrder,
+    EditOrder,
     MarkPanelEmpty,
     RemoveDevice,
     RemovePanel,
 )
 from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
-from app.core.use_cases.view_orders import GetOrder, ListOrders
+from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -66,7 +68,11 @@ def build_services(settings: Settings) -> Services:
         photos=photos,
         list_orders=ListOrders(orders),
         get_order=GetOrder(orders),
+        search_devices=SearchDevices(orders),
+        get_history=GetHistory(orders),
         create_order=CreateOrder(orders),
+        edit_order=EditOrder(orders),
+        delete_order=DeleteOrder(orders, photos),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
@@ -76,6 +82,7 @@ def build_services(settings: Settings) -> Services:
         retry_photo_reading=RetryPhotoReading(orders),
         remove_photo=RemovePhoto(orders, photos, settings.ocr_confidence_threshold),
         confirm_field=ConfirmField(orders),
+        undo_field_confirmation=UndoFieldConfirmation(orders, settings.ocr_confidence_threshold),
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),

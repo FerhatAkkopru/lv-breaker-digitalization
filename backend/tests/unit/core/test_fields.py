@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.domain.device_types import CIRCUIT_BREAKER
-from app.core.domain.errors import InvalidFieldValue, MissingRequiredValue
+from app.core.domain.errors import FieldNotConfirmed, InvalidFieldValue, MissingRequiredValue
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
 
 VALID_ID = "OE/123456789012"
@@ -190,7 +190,8 @@ def test_removing_a_photo_drops_its_llm_reading_too():
     assert (field.value, field.status) == (None, FieldStatus.NEEDS_REVIEW)
 
 
-def test_removing_a_photo_keeps_a_value_a_person_confirmed():
+def test_a_value_chosen_from_the_removed_photo_alone_goes_back_to_a_person_as_a_suggestion():
+    # The photo may have been removed because it shows another breaker: the choice rested on it.
     field = id_field()
     field.add_reading(ocr(VALID_ID, photo=PHOTO_A))
     field.confirm(VALID_ID, "ali")
@@ -198,7 +199,70 @@ def test_removing_a_photo_keeps_a_value_a_person_confirmed():
     field.drop_readings_from(PHOTO_A)
 
     assert field.readings == []
+    assert (field.value, field.status, field.confirmed_by) == (VALID_ID, FieldStatus.NEEDS_REVIEW, None)
+
+
+def test_a_value_chosen_from_the_removed_photo_is_decided_again_from_the_other_photos():
+    field = id_field()
+    field.add_reading(ocr(OTHER_VALID_ID, photo=PHOTO_A))
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_B))
+    field.confirm(OTHER_VALID_ID, "ali")
+
+    field.drop_readings_from(PHOTO_A)
+
+    assert (field.value, field.status, field.confirmed_by) == (VALID_ID, FieldStatus.READY, None)
+
+
+def test_a_confirmed_value_another_photo_also_shows_stays():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID, photo=PHOTO_A))
+    field.add_reading(ocr(VALID_ID, confidence=0.80, photo=PHOTO_B))
+    field.confirm(VALID_ID, "ali")
+
+    field.drop_readings_from(PHOTO_A)
+
     assert (field.value, field.status, field.confirmed_by) == (VALID_ID, FieldStatus.CONFIRMED, "ali")
+
+
+@pytest.mark.parametrize("typed", [VALID_ID, None], ids=["typed value", "not on the label"])
+def test_a_value_a_person_typed_stays_when_a_photo_is_removed(typed):
+    field = Field(CIRCUIT_BREAKER.field("mlfb_options")) if typed is None else id_field()
+    field.add_reading(ocr("D80 F40" if typed is None else OTHER_VALID_ID, photo=PHOTO_A))
+    field.confirm(typed, "ali")
+
+    field.drop_readings_from(PHOTO_A)
+
+    assert (field.value, field.status, field.confirmed_by) == (typed, FieldStatus.CONFIRMED, "ali")
+
+
+# --- a decision taken back ---------------------------------------------------
+
+
+def test_taking_a_decision_back_lets_the_readings_decide_again():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID))
+    field.confirm(OTHER_VALID_ID, "ali")  # chosen by mistake
+
+    field.undo_confirmation()
+
+    assert (field.value, field.status, field.confirmed_by) == (VALID_ID, FieldStatus.READY, None)
+
+
+def test_taking_back_a_value_kept_in_an_unexpected_format_clears_that_too():
+    field = id_field()
+    field.confirm(INVALID_ID, "ali", accept_invalid_format=True)
+
+    field.undo_confirmation()
+
+    assert (field.value, field.status, field.format_override) == (None, FieldStatus.NEEDS_REVIEW, False)
+
+
+def test_only_a_decision_by_a_person_can_be_taken_back():
+    field = id_field()
+    field.add_reading(ocr(VALID_ID))
+
+    with pytest.raises(FieldNotConfirmed):
+        field.undo_confirmation()
 
 
 def test_removing_a_photo_without_readings_changes_nothing():
@@ -208,3 +272,15 @@ def test_removing_a_photo_without_readings_changes_nothing():
     field.drop_readings_from(PHOTO_B)
 
     assert (len(field.readings), field.status) == (1, FieldStatus.NEEDS_REVIEW)
+
+
+# --- the suggested value -----------------------------------------------------
+
+
+def test_a_reading_that_holds_another_whole_is_suggested_first():
+    field = Field(CIRCUIT_BREAKER.field("mlfb_options"))
+    field.add_reading(Reading("S08", Source.OCR, PHOTO_A, 0.993))  # cut off on one photo
+    field.add_reading(Reading("D80 F40 S08", Source.OCR, PHOTO_B, 0.99))
+
+    assert field.value == "D80 F40 S08"
+    assert field.status is FieldStatus.NEEDS_REVIEW  # still a disagreement: a person decides

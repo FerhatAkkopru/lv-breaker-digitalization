@@ -20,6 +20,7 @@ from app.core.domain.errors import (
     DuplicatePanel,
     InvalidOrderNumber,
     InvalidPanelNumber,
+    OrderHasApprovedDevices,
     PanelHasDevices,
     PanelMarkedEmpty,
     PanelNotFound,
@@ -31,6 +32,7 @@ from app.core.domain.errors import (
     UnknownPhoto,
 )
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Field, FieldStatus, Reading
+from app.core.domain.history import Action, HistoryEntry
 
 
 class DeviceStatus(StrEnum):
@@ -119,8 +121,9 @@ class Device:
     def remove_photo(self, photo_id: UUID, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> Photo:
         """Take a photo away, e.g. one of another device or a blurred one, with everything read from it.
 
-        Every field forgets that photo's OCR and LLM readings and is decided again from the rest; values a
-        person confirmed stay. A photo still waiting to be read is refused: the worker may be reading it.
+        Every field forgets that photo's OCR and LLM readings and is decided again from the rest. Values a
+        person confirmed stay, except one taken from that photo alone (see Field.drop_readings_from). A
+        photo still waiting to be read is refused: the worker may be reading it.
         Returns the removed photo, so its file can be deleted too.
         """
         self._ensure_draft()
@@ -145,6 +148,10 @@ class Device:
     ) -> None:
         self._ensure_draft()
         self._field(field_name).confirm(value, user, accept_invalid_format=accept_invalid_format)
+
+    def undo_field_confirmation(self, field_name: str, *, threshold: float = DEFAULT_CONFIDENCE_THRESHOLD) -> None:
+        self._ensure_draft()
+        self._field(field_name).undo_confirmation(threshold=threshold)
 
     def approve(self, user: str) -> None:
         self._ensure_draft()
@@ -232,6 +239,8 @@ class Order:
     version: int = 0  # set by the repository on every save, used to detect two people saving at once
     last_changed_by: str | None = None  # who made the latest change, shown on the screen
     last_changed_at: datetime | None = None  # set by the repository when it saves
+    # What happened since the order was loaded; the repository writes it with the order and empties it.
+    new_history: list[HistoryEntry] = field(default_factory=list, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not formats.is_valid_order_number(self.order_no):
@@ -239,6 +248,51 @@ class Order:
 
     def record_change(self, user: str) -> None:
         self.last_changed_by = user
+
+    def record(
+        self,
+        user: str,
+        action: Action,
+        *,
+        device_id: UUID | None = None,
+        panel_number: int | None = None,
+        detail: str | None = None,
+    ) -> None:
+        """Note who changed the order and what they did; saved together with the change."""
+        self.last_changed_by = user
+        if panel_number is None and device_id is not None:
+            panel_number = self.panel_of(device_id)
+        self.new_history.append(HistoryEntry(user, action, panel_number, device_id, detail))
+
+    def edit_details(self, customer: str, cubicle_type: str) -> list[str]:
+        """Correct the customer or the cubicle type; returns what changed, in words, for the history.
+
+        The order number is the order's identity (in links, the report's file name and the history), so it is
+        not edited: an order created with a wrong number is deleted and created again.
+        """
+        changes = []
+        for label, name, value in (("customer", "customer", customer), ("cubicle type", "cubicle_type", cubicle_type)):
+            value = value.strip()
+            if value != getattr(self, name):
+                setattr(self, name, value)
+                changes.append(f"{label}: {_short(value) or '(empty)'}")
+        return changes
+
+    def ensure_deletable(self) -> list[Device]:
+        """An order can be deleted unless a person approved one of its breakers (reopen them first) or the reading
+        worker may still write to one; returns its devices, so their photo files can go too."""
+        devices = [device for panel in self.panels.values() for device in panel.devices]
+        if approved := [device for device in devices if device.is_approved]:
+            raise OrderHasApprovedDevices(len(approved))
+        for device in devices:
+            device.ensure_removable()
+        return devices
+
+    def panel_of(self, device_id: UUID) -> int | None:
+        for number, panel in self.panels.items():
+            if any(device.id == device_id for device in panel.devices):
+                return number
+        return None
 
     @property
     def incomplete_panels(self) -> list[int]:
@@ -284,3 +338,8 @@ class Order:
             return self.panels[number]
         except KeyError:
             raise PanelNotFound(number) from None
+
+
+def _short(text: str, limit: int = 60) -> str:
+    """A value as the history shows it: long ones cut, so a line stays readable (and within its column)."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"

@@ -38,6 +38,8 @@ STATUS_BY_ERROR: list[tuple[type[errors.DomainError], int, str]] = [
     (errors.DeviceBusy, 409, "device_busy"),
     (errors.PhotoNotFailed, 409, "photo_not_failed"),
     (errors.PhotoNotPending, 409, "photo_not_pending"),
+    (errors.FieldNotConfirmed, 409, "field_not_confirmed"),
+    (errors.OrderHasApprovedDevices, 409, "order_has_approved_devices"),
     (errors.InvalidFieldValue, 422, "invalid_format"),
     (errors.MissingRequiredValue, 422, "value_required"),
     (errors.InvalidPhoto, 422, "invalid_photo"),

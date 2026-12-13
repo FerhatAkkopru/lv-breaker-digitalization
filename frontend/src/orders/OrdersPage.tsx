@@ -1,15 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxInput, IxSpinner } from '@siemens/ix-react'
 import ErrorBar from '../common/ErrorBar'
 import PageHeader from '../common/PageHeader'
 import NewOrderForm from './NewOrderForm'
+import DeviceResults from './DeviceResults'
 import OrderTable from './OrderTable'
 import { useOrderList } from './queries'
-
-addIcons({ iconPlus })
 
 export default function OrdersPage() {
   const orders = useOrderList()
@@ -22,7 +20,7 @@ export default function OrdersPage() {
     if (createdOrderNo) navigate(`/orders/${createdOrderNo}`)
   }
 
-  // The list is small enough to filter here; a search on the server comes with the audit screen.
+  // Orders are few enough to filter here; devices are searched on the server (DeviceResults).
   const needle = search.trim().toLowerCase()
   const shown = (orders.data ?? []).filter(
     (order) =>
@@ -62,7 +60,7 @@ export default function OrdersPage() {
           <>
             <IxInput
               className="search"
-              placeholder="Search order, customer, cubicle type"
+              placeholder="Search orders, or a device by ID, MLFB or serial number"
               aria-label="Search orders"
               value={search}
               onValueChange={(event) => setSearch(event.detail)}
@@ -72,6 +70,7 @@ export default function OrdersPage() {
             ) : (
               <p className="muted">No order matches “{search.trim()}”.</p>
             )}
+            <DeviceResults text={search} />
           </>
         )}
       </div>

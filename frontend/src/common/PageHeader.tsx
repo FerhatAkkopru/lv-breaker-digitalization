@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconArrowLeft, iconChevronRightSmall } from '@siemens/ix-icons/icons'
 import { IxIcon, IxIconButton } from '@siemens/ix-react'
-
-addIcons({ iconArrowLeft, iconChevronRightSmall })
 
 export interface Crumb {
   label: string

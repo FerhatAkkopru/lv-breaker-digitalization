@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from app.adapters.outbound.ocr.breaker_fields import Line
+from app.adapters.outbound.ocr import field_rules
 from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader
 from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import InvalidPhoto
@@ -48,22 +49,18 @@ def test_fields_are_found_with_confidence_and_corrected_flag():
     assert found["yellow_label"].corrected
 
 
-def test_each_field_comes_with_a_crop_of_its_region_plus_padding():
+def test_each_field_comes_with_its_region_plus_padding():
     reader = PaddleOcrReader(FakeRecognizer(FRONT_LINES), crop_padding=8)
     found = {f.name: f for f in reader.read(photo(), DeviceType.CIRCUIT_BREAKER)}
 
-    crop = cv2.imdecode(np.frombuffer(found["id_no"].crop, np.uint8), cv2.IMREAD_COLOR)
-    assert crop.shape[:2] == (30 + 16, 280 + 16)  # box 280x30, 8 px padding on every side
-    assert found["id_no"].box == (12, 22, 308, 68)  # the region the crop shows, so the screen can draw it
+    assert found["id_no"].box == (12, 22, 308, 68)  # box 280x30, 8 px padding on every side
 
 
-def test_crop_is_clipped_at_the_edge_of_the_photo():
+def test_the_region_is_clipped_at_the_edge_of_the_photo():
     lines = [Line("OE/123456789012", 0.99, (0, 0, 120, 20))]
     found = PaddleOcrReader(FakeRecognizer(lines), crop_padding=8).read(photo(), DeviceType.CIRCUIT_BREAKER)
 
-    crop = cv2.imdecode(np.frombuffer(found[0].crop, np.uint8), cv2.IMREAD_COLOR)
-    assert crop.shape[:2] == (20 + 8, 120 + 8)  # no padding beyond the top-left corner
-    assert found[0].box == (0, 0, 128, 28)
+    assert found[0].box == (0, 0, 128, 28)  # no padding beyond the top-left corner
 
 
 def test_photo_without_known_fields_returns_nothing():
@@ -85,12 +82,47 @@ def test_bytes_that_are_not_an_image_are_rejected():
         PaddleOcrReader(FakeRecognizer([])).read(b"not an image", DeviceType.CIRCUIT_BREAKER)
 
 
-def test_device_types_without_rules_are_not_read():
+def test_device_types_without_rules_are_not_read(monkeypatch):
+    monkeypatch.setattr(field_rules, "EXTRACTORS", {})
     recognizer = FakeRecognizer(FRONT_LINES)
     reader = PaddleOcrReader(recognizer)
-    # only the circuit breaker exists so far; a future type must not be read with breaker rules
-    assert reader.read(photo(), "current_transformer") == []  # type: ignore[arg-type]
+
+    assert reader.read(photo(), DeviceType.CIRCUIT_BREAKER) == []
     assert recognizer.calls == 0
+
+
+class TurnedRecognizer:
+    """Reads only noise while the label lies on its side; the serial number once the photo is turned."""
+
+    def __init__(self):
+        self.shapes = []
+
+    def __call__(self, pixels: np.ndarray) -> list[Line]:
+        self.shapes.append(pixels.shape[:2])
+        if pixels.shape[0] > pixels.shape[1]:  # the 400x300 photo turned a quarter: 400 high, 300 wide
+            return [Line("Seri No: 2026-123456", 0.98, (40, 100, 260, 130))]
+        return [Line("LTER 7249", 0.6, (100, 20, 125, 200)), Line("N o 240", 0.6, (140, 30, 165, 220))]
+
+
+def test_a_label_photographed_sideways_is_read_turned_and_cut_out_where_it_is():
+    recognizer = TurnedRecognizer()
+    reader = PaddleOcrReader(recognizer, crop_padding=0)
+
+    found = {f.name: f for f in reader.read(photo(400, 300), DeviceType.VOLTAGE_TRANSFORMER)}
+
+    serial = found["serial_no"]
+    assert (serial.value, serial.turn) == ("2026-123456", 1)  # turned a quarter clockwise
+    # on the 400x300 photo as stored: x from y on the turned one, y counted back from its x
+    assert serial.box == (100, 300 - 260, 130, 300 - 40)
+    assert recognizer.shapes[0] == (300, 400)
+
+
+def test_an_upright_label_with_missing_fields_is_read_only_once():
+    recognizer = FakeRecognizer(FRONT_LINES)  # a breaker's front: the MLFB is on its side, not missing text
+
+    PaddleOcrReader(recognizer).read(photo(), DeviceType.CIRCUIT_BREAKER)
+
+    assert recognizer.calls == 1
 
 
 def test_warm_up_loads_the_models_once_and_reading_reuses_them():

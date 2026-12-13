@@ -7,8 +7,9 @@ import pytest
 from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Photo
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Reading, Source
+from app.core.domain.history import Action, HistoryEntry
 
 ORDER_NO = "1234567890"
 
@@ -176,3 +177,56 @@ def test_list_summaries_puts_the_latest_change_first(repository):
     repository.save(order)
 
     assert [s.order_no for s in repository.list_summaries()] == [ORDER_NO, "1111111111"]
+
+
+def test_devices_are_found_by_part_of_a_value_in_any_case(repository):
+    repository.save(full_order())
+
+    found = repository.find_devices("abc0", ("id_no", "mlfb", "yellow_label"), 20)
+    assert [(m.panel_number, m.device_number, m.field, m.value, m.approved) for m in found] == [
+        (2, 1, "yellow_label", "-QA1 / -ABC02", True)
+    ]
+    assert repository.find_devices("%", ("id_no",), 20) == []  # a wildcard is searched for as it is
+    assert len(repository.find_devices("OE/", ("id_no", "mlfb"), 20)) == 2  # one match per device
+
+
+def test_history_is_written_with_the_order_and_outlives_a_removed_device(repository):
+    order = full_order()
+    device_id = order.panel(1).devices[0].id
+    order.record("ali", Action.ORDER_CREATED)
+    repository.save(order)
+    assert order.new_history == []  # written and emptied
+
+    order = repository.get(ORDER_NO)
+    order.panel(1).devices[0].second_opinion_pending = False
+    order.remove_device(device_id)
+    order.record("ayse", Action.DEVICE_REMOVED, device_id=device_id, panel_number=1, detail="with 1 photo")
+    repository.save(order)
+    repository.add_history(ORDER_NO, [HistoryEntry("ali", Action.REPORT_DOWNLOADED, detail="pdf")])
+
+    entries = repository.history(ORDER_NO, None, 10)
+    assert [(e.user, e.action, e.panel_number, e.detail) for e in entries] == [
+        ("ali", Action.REPORT_DOWNLOADED, None, "pdf"),
+        ("ayse", Action.DEVICE_REMOVED, 1, "with 1 photo"),
+        ("ali", Action.ORDER_CREATED, None, None),
+    ]
+    assert [e.action for e in repository.history(ORDER_NO, device_id, 10)] == [Action.DEVICE_REMOVED]
+    assert all(e.at is not None for e in entries)
+
+
+def test_deleting_an_order_takes_everything_in_it_and_checks_the_version(repository):
+    order = full_order()
+    order.record("ali", Action.ORDER_CREATED)
+    repository.save(order)
+    other = Order("1234567891")
+    repository.save(other)
+
+    with pytest.raises(ConcurrentModification):
+        repository.delete(order.order_no, order.version - 1)
+    repository.delete(order.order_no, order.version)
+
+    assert repository.get(order.order_no) is None
+    assert repository.history(order.order_no, None, 10) == []
+    assert repository.get(other.order_no) is not None  # only that order
+    with pytest.raises(OrderNotFound):
+        repository.delete(order.order_no, order.version)

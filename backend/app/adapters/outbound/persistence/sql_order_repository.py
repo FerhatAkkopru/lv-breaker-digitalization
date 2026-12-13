@@ -15,12 +15,13 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, delete, distinct, func, insert, select, update
 
-from app.adapters.outbound.persistence.tables import devices, fields, orders, panels, photos
+from app.adapters.outbound.persistence.tables import devices, fields, history, orders, panels, photos
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
-from app.core.ports.order_repository import OrderSummary
+from app.core.domain.history import Action, HistoryEntry
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
 class SqlOrderRepository:
@@ -123,6 +124,66 @@ class SqlOrderRepository:
                 for row in conn.execute(query)
             ]
 
+    def find_devices(self, text: str, fields_to_search: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        # LIKE wildcards in the text are searched for as they are, never as wildcards.
+        pattern = "%" + text.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        # "Current transformer 2" is the second of its type in its panel, whatever stands between
+        numbered = select(
+            devices.c.id,
+            func.row_number()
+            .over(partition_by=(devices.c.panel_id, devices.c.device_type), order_by=devices.c.position)
+            .label("number"),
+        ).subquery()
+        query = (
+            select(
+                orders.c.order_no,
+                orders.c.customer,
+                panels.c.number,
+                numbered.c.number.label("device_number"),
+                devices.c.id,
+                devices.c.device_type,
+                devices.c.status,
+                fields.c.name,
+                fields.c.value,
+            )
+            .select_from(fields.join(devices).join(panels).join(orders).join(numbered, numbered.c.id == devices.c.id))
+            .where(fields.c.name.in_(fields_to_search), func.upper(fields.c.value).like(pattern, escape="\\"))
+            .order_by(orders.c.updated_at.desc(), panels.c.number, devices.c.position, fields.c.name)
+            .limit(limit * len(fields_to_search))  # one device can match on several fields
+        )
+        matches: dict[UUID, DeviceMatch] = {}
+        with self._engine.connect() as conn:
+            for row in conn.execute(query):
+                if row.id not in matches:
+                    matches[row.id] = DeviceMatch(
+                        order_no=row.order_no,
+                        customer=row.customer,
+                        panel_number=row.number,
+                        device_number=row.device_number,
+                        device_id=row.id,
+                        device_type=row.device_type,
+                        approved=row.status == DeviceStatus.APPROVED.value,
+                        field=row.name,
+                        value=row.value,
+                    )
+        return list(matches.values())[:limit]
+
+    # --- delete -----------------------------------------------------------
+
+    def delete(self, order_no: str, version: int) -> None:
+        with self._engine.begin() as conn:
+            stored = conn.execute(
+                select(orders.c.version, orders.c.updated_by, orders.c.updated_at)
+                .where(orders.c.order_no == order_no)
+                .with_for_update()
+            ).one_or_none()
+            if stored is None:
+                raise OrderNotFound(order_no)
+            if stored.version != version:
+                raise ConcurrentModification(order_no, stored.updated_by, stored.updated_at)
+            # panels, devices, photos, fields, history and reading jobs go with it (ON DELETE CASCADE)
+            conn.execute(delete(orders).where(orders.c.order_no == order_no))
+
     # --- save -------------------------------------------------------------
 
     def save(self, order: Order) -> None:
@@ -160,9 +221,52 @@ class SqlOrderRepository:
                 conn.execute(delete(panels).where(panels.c.order_no == order.order_no))
 
             self._insert_panels(conn, order)
+            self._insert_history(conn, order.order_no, order.new_history)
 
         order.version = new_version  # only after the commit succeeded
         order.last_changed_at = saved_at
+        order.new_history.clear()
+
+    # --- history ----------------------------------------------------------
+
+    def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:
+        query = select(history).where(history.c.order_no == order_no).order_by(history.c.id.desc()).limit(limit)
+        if device_id is not None:
+            query = query.where(history.c.device_id == device_id)
+        with self._engine.connect() as conn:
+            return [
+                HistoryEntry(
+                    user=row.user_name,
+                    action=Action(row.action),
+                    panel_number=row.panel_number,
+                    device_id=row.device_id,
+                    detail=row.detail,
+                    at=row.at,
+                )
+                for row in conn.execute(query)
+            ]
+
+    def add_history(self, order_no: str, entries: list[HistoryEntry]) -> None:
+        with self._engine.begin() as conn:
+            self._insert_history(conn, order_no, entries)
+
+    @staticmethod
+    def _insert_history(conn: Connection, order_no: str, entries: list[HistoryEntry]) -> None:
+        if entries:
+            conn.execute(
+                insert(history),
+                [
+                    {
+                        "order_no": order_no,
+                        "user_name": entry.user,
+                        "action": entry.action.value,
+                        "panel_number": entry.panel_number,
+                        "device_id": entry.device_id,
+                        "detail": entry.detail,
+                    }
+                    for entry in entries
+                ],
+            )
 
     def _insert_panels(self, conn: Connection, order: Order) -> None:
         for panel in order.panels.values():
@@ -219,6 +323,7 @@ def _field_to_row(device: Device, field: Field) -> dict[str, Any]:
                 "confidence": r.confidence,
                 "corrected": r.corrected,
                 "box": list(r.box) if r.box else None,
+                "turn": r.turn,
             }
             for r in field.readings
         ],
@@ -236,6 +341,7 @@ def _field_from_row(empty: Field, row: Any) -> Field:
                 confidence=r["confidence"],
                 corrected=r["corrected"],
                 box=tuple(r["box"]) if r.get("box") else None,  # rows saved before boxes existed have none
+                turn=r.get("turn", 0),  # nor a turn: they were read upright
             )
             for r in row.readings
         ],

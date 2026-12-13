@@ -11,7 +11,7 @@ plain functions in a thread pool so one slow upload does not block other request
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 
 from app.adapters.inbound.api import schemas
 from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, etag
@@ -84,9 +84,51 @@ def create_order(
     return _order(response, order)
 
 
+@router.get("/devices", tags=["devices"])
+def search_devices(
+    services: ServicesDep, user: CurrentUser, q: Annotated[str, Query(max_length=100)] = ""
+) -> list[schemas.DeviceMatchResponse]:
+    """Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+
+    `q` needs 3 characters at least; shorter text finds nothing."""
+    return [schemas.device_match_response(match) for match in services.search_devices.execute(q)]
+
+
 @router.get("/orders/{order_no}", tags=["orders"])
 def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response: Response) -> schemas.OrderResponse:
     return _current(services, response, order_no)
+
+
+@router.patch("/orders/{order_no}", tags=["orders"])
+def edit_order(
+    order_no: str,
+    body: schemas.EditOrderRequest,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Correct the customer or the cubicle type. The order number cannot change: delete the order instead."""
+    services.edit_order.execute(order_no, body.customer, body.cubicle_type, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.delete("/orders/{order_no}", status_code=status.HTTP_204_NO_CONTENT, tags=["orders"])
+def delete_order(order_no: str, services: ServicesDep, user: CurrentUser, version: ExpectedVersion) -> None:
+    """Delete an order with its panels, devices, photos, readings and history.
+
+    Refused while a breaker is approved (`409 order_has_approved_devices`, reopen it first) or still being read
+    (`409 device_busy`).
+    """
+    services.delete_order.execute(order_no, user=user, expected_version=version)
+
+
+@router.get("/orders/{order_no}/history", tags=["orders"])
+def get_history(
+    order_no: str, services: ServicesDep, user: CurrentUser, device_id: UUID | None = None
+) -> list[schemas.HistoryEntryResponse]:
+    """Who did what in the order, newest first (at most 200); only one device's entries with `device_id`."""
+    return [schemas.history_entry_response(entry) for entry in services.get_history.execute(order_no, device_id)]
 
 
 @router.get(
@@ -101,7 +143,7 @@ def get_report(order_no: str, file_format: str, services: ServicesDep, user: Cur
     An order that is not ready gives a draft: the file name ends in `_DRAFT`, every page says so, and the
     `X-Report-Draft` header is `true`. Only approved values are printed.
     """
-    report = services.make_report.execute(order_no, file_format)
+    report = services.make_report.execute(order_no, file_format, user=user)
     return Response(
         report.content,
         media_type=report.media_type,
@@ -183,9 +225,15 @@ def upload_photos(
     user: CurrentUser,
     version: ExpectedVersion,
     response: Response,
+    turns: Annotated[
+        list[int] | None,
+        Form(description="per photo, in order: quarter turns clockwise to store it upright (0-3); none: as taken"),
+    ] = None,
 ) -> schemas.OrderResponse:
     if not 1 <= len(files) <= services.photos_per_upload:
         raise InvalidPhoto(f"send between 1 and {services.photos_per_upload} photos at once")
+    if turns is not None and (len(turns) != len(files) or any(not 0 <= turn <= 3 for turn in turns)):
+        raise InvalidPhoto("send one turn (0 to 3) per photo, or none")
     images = []
     for upload in files:
         data = upload.file.read(services.photo_max_bytes + 1)  # never read more than the limit into memory
@@ -194,7 +242,9 @@ def upload_photos(
         images.append(data)
     # 202: the photos are stored and queued; the reading worker reads them shortly after.
     # The answer shows them as "pending"; the screen asks again until they are read.
-    services.add_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
+    services.add_device_photos.execute(
+        order_no, device_id, images, user=user, expected_version=version, turns=turns
+    )
     return _current(services, response, order_no)
 
 
@@ -257,6 +307,21 @@ def confirm_field(
     return _current(services, response, order_no)
 
 
+@router.delete("/orders/{order_no}/devices/{device_id}/fields/{field_name}/confirmation", tags=["review"])
+def undo_field_confirmation(
+    order_no: str,
+    device_id: UUID,
+    field_name: str,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Take a person's decision on a field back; the field is decided from its readings again."""
+    services.undo_field_confirmation.execute(order_no, device_id, field_name, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
 @router.post("/orders/{order_no}/devices/{device_id}/approve", tags=["review"])
 def approve_device(
     order_no: str, device_id: UUID, services: ServicesDep, user: CurrentUser, version: ExpectedVersion, response: Response
@@ -306,6 +371,8 @@ def get_photo_region(
     y1: Annotated[int, Query(ge=0)],
     x2: Annotated[int, Query(gt=0)],
     y2: Annotated[int, Query(gt=0)],
+    turn: Annotated[int, Query(ge=0, le=3)] = 0,
 ) -> Response:
-    data = crop_jpeg(services.photos.load(stored_name), (x1, y1, x2, y2))
+    """The region a value was read from, turned `turn` quarters clockwise so its text stands upright."""
+    data = crop_jpeg(services.photos.load(stored_name), (x1, y1, x2, y2), turn)
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": PHOTO_CACHE})

@@ -13,11 +13,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.domain.consistency import device_warnings
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
-from app.core.ports.order_repository import OrderSummary
+from app.core.domain.history import Action, HistoryEntry
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
 class Request(BaseModel):
@@ -31,6 +33,11 @@ class CreateOrderRequest(Request):
     order_no: str = Field(min_length=1, max_length=20)  # the exact format is checked by the domain
     customer: str = Field(default="", max_length=200)
     cubicle_type: str = Field(default="", max_length=100)
+
+
+class EditOrderRequest(Request):
+    customer: str = Field(max_length=200)
+    cubicle_type: str = Field(max_length=100)
 
 
 class AddPanelRequest(Request):
@@ -78,6 +85,7 @@ class FieldResponse(BaseModel):
     name: str
     label: str
     required: bool
+    identity: bool  # tells one device apart from another, e.g. the ID number
     value: str | None
     status: Literal["ready", "needs_review", "confirmed"]
     valid_format: bool
@@ -94,6 +102,11 @@ class PhotoResponse(BaseModel):
     error: str | None  # why the reader gave up, when status is "failed"
 
 
+class DeviceWarningResponse(BaseModel):
+    code: Literal["mixed_photos"]
+    message: str
+
+
 class DeviceResponse(BaseModel):
     id: UUID
     device_type: DeviceType
@@ -104,6 +117,8 @@ class DeviceResponse(BaseModel):
     fields_needing_review: list[str]
     photos: list[PhotoResponse]
     fields: list[FieldResponse]
+    warnings: list[DeviceWarningResponse]  # e.g. photos of more than one breaker; they do not block approval
+
 
 
 class PanelResponse(BaseModel):
@@ -130,6 +145,38 @@ class CreatedDeviceResponse(BaseModel):
     order: OrderResponse
 
 
+class DeviceMatchResponse(BaseModel):
+    order_no: str
+    customer: str
+    panel_number: int
+    device_number: int
+    device_id: UUID
+    device_type: DeviceType
+    approved: bool
+    field: str  # the searchable field the text was found in, e.g. id_no
+    value: str
+
+
+def device_match_response(match: DeviceMatch) -> DeviceMatchResponse:
+    return DeviceMatchResponse(**match.__dict__)
+
+
+class HistoryEntryResponse(BaseModel):
+    at: datetime
+    user: str
+    action: Action
+    panel_number: int | None
+    device_id: UUID | None
+    detail: str | None
+
+
+def history_entry_response(entry: HistoryEntry) -> HistoryEntryResponse:
+    return HistoryEntryResponse(
+        at=entry.at, user=entry.user, action=entry.action, panel_number=entry.panel_number,
+        device_id=entry.device_id, detail=entry.detail,
+    )
+
+
 class ErrorResponse(BaseModel):
     error: str  # a stable code the screen can react to, e.g. "concurrent_modification"
     message: str  # a sentence a person can read
@@ -143,9 +190,9 @@ def photo_url(stored_name: str) -> str:
     return f"/api/photos/{stored_name}"
 
 
-def crop_url(stored_name: str, box: tuple[int, int, int, int]) -> str:
+def crop_url(stored_name: str, box: tuple[int, int, int, int], turn: int = 0) -> str:
     x1, y1, x2, y2 = box
-    return f"/api/photos/{stored_name}/crop?x1={x1}&y1={y1}&x2={x2}&y2={y2}"
+    return f"/api/photos/{stored_name}/crop?x1={x1}&y1={y1}&x2={x2}&y2={y2}" + (f"&turn={turn}" if turn else "")
 
 
 def summary_response(summary: OrderSummary) -> OrderSummaryResponse:
@@ -183,6 +230,7 @@ def device_response(device: Device) -> DeviceResponse:
         status=device.status.value,
         approved_by=device.approved_by,
         second_opinion_error=device.second_opinion_error,
+        warnings=[DeviceWarningResponse(code=w.code, message=w.message) for w in device_warnings(device)],
         second_opinion_pending=device.second_opinion_pending,
         fields_needing_review=device.fields_needing_review,
         photos=[
@@ -198,6 +246,7 @@ def _field_response(field: DomainField, stored_names: dict[UUID, str]) -> FieldR
         name=field.name,
         label=field.spec.label,
         required=field.spec.required,
+        identity=field.spec.identity,
         value=field.value,
         status=field.status.value,
         valid_format=field.value is not None and field.spec.validate(field.value),
@@ -217,5 +266,5 @@ def _reading_response(reading: Reading, stored_names: dict[UUID, str]) -> Readin
         corrected=reading.corrected,
         photo_id=reading.photo_id,
         box=reading.box,
-        crop_url=crop_url(stored_name, reading.box) if stored_name and reading.box else None,
+        crop_url=crop_url(stored_name, reading.box, reading.turn) if stored_name and reading.box else None,
     )

@@ -14,12 +14,14 @@ from app.core.domain.errors import (
     OrderAlreadyExists,
     OrderNotFound,
 )
-from app.core.domain.fields import Source
+from app.core.domain.fields import FieldStatus, Source
+from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
-from app.core.use_cases.device_photos import AddDevicePhotos
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty, RemoveDevice
+from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto
 from app.core.use_cases.read_photo import ReadPhoto
-from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
+from app.core.use_cases.view_orders import GetHistory, SearchDevices
 from tests.unit.core.fakes import (
     FakeOcrReader,
     FakeVisionReader,
@@ -40,8 +42,8 @@ VALUES = {
 }
 
 
-def detected(name, confidence=0.99, value=None, crop=None, corrected=False, box=None) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, corrected, crop, box)
+def detected(name, confidence=0.99, value=None, corrected=False, box=None) -> DetectedField:
+    return DetectedField(name, value or VALUES[name], confidence, corrected, box)
 
 
 # front photo: ID, In and yellow label; side photo: MLFB and options
@@ -193,3 +195,71 @@ def test_llm_reading_on_a_crop_points_to_the_same_region(orders, storage):
 
     llm_reading = next(r for r in device.fields["id_no"].readings if r.source is Source.LLM)
     assert llm_reading.box == ID_BOX
+
+
+# --- search ----------------------------------------------------------------
+
+
+def test_search_needs_three_characters_and_looks_only_at_current_values():
+    orders = InMemoryOrderRepository()
+    CreateOrder(orders).execute(ORDER_NO, user="ali")
+    AddPanel(orders).execute(ORDER_NO, 2, user="ali")
+    device_id = AddDevice(orders).execute(ORDER_NO, 2, DeviceType.CIRCUIT_BREAKER, user="ali")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], user="ali")
+
+    (match,) = SearchDevices(orders).execute(" 3wa1234 ")
+    assert (match.panel_number, match.device_number, match.field) == (2, 1, "mlfb")
+    assert SearchDevices(orders).execute("3w") == []
+
+
+# --- history ---------------------------------------------------------------
+
+
+def test_every_change_leaves_a_line_in_the_history_newest_first():
+    orders, storage = InMemoryOrderRepository(), InMemoryPhotoStorage()
+    CreateOrder(orders).execute(ORDER_NO, user="ali")
+    AddPanel(orders).execute(ORDER_NO, 3, user="ali")
+    device_id = AddDevice(orders).execute(ORDER_NO, 3, DeviceType.CIRCUIT_BREAKER, user="ayse")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", "OE/1234", "ayse", accept_invalid_format=True)
+    RemoveDevice(orders, storage).execute(ORDER_NO, device_id, user="ali")
+
+    entries = GetHistory(orders).execute(ORDER_NO)
+    assert [(e.user, e.action, e.panel_number, e.detail) for e in entries] == [
+        ("ali", Action.DEVICE_REMOVED, 3, None),
+        ("ayse", Action.FIELD_CONFIRMED, 3, "ID number: OE/1234 (unexpected format kept)"),
+        ("ayse", Action.DEVICE_ADDED, 3, None),
+        ("ali", Action.PANEL_ADDED, 3, None),
+        ("ali", Action.ORDER_CREATED, None, None),
+    ]
+    assert all(e.at is not None for e in entries)
+    # a removed device's lines stay and can still be asked for
+    assert [e.action for e in GetHistory(orders).execute(ORDER_NO, device_id)] == [
+        Action.DEVICE_REMOVED, Action.FIELD_CONFIRMED, Action.DEVICE_ADDED
+    ]
+
+
+def test_a_decision_taken_back_is_recorded_and_the_reading_decides_again(orders, storage):
+    device_id, _ = read(orders, storage, STRONG_OCR)
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", "OE/210987654321", "ayse")  # chosen by mistake
+
+    UndoFieldConfirmation(orders).execute(ORDER_NO, device_id, "id_no", user="ayse")
+
+    field = orders.get(ORDER_NO).device(device_id).fields["id_no"]
+    assert (field.value, field.status, field.confirmed_by) == (VALUES["id_no"], FieldStatus.READY, None)
+    latest = GetHistory(orders).execute(ORDER_NO)[0]
+    assert (latest.user, latest.action, latest.detail) == ("ayse", Action.FIELD_UNDONE, "ID number")
+
+
+def test_removing_the_photo_a_choice_rested_on_says_which_decision_to_check_again(orders, storage):
+    device_id, device = read(orders, storage, STRONG_OCR)
+    front = device.photos[0].id
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", VALUES["id_no"], "ali")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], "ali")  # from the side photo
+
+    RemovePhoto(orders, storage).execute(ORDER_NO, device_id, front, user="ali")
+
+    fields = orders.get(ORDER_NO).device(device_id).fields
+    assert (fields["id_no"].status, fields["id_no"].value) == (FieldStatus.NEEDS_REVIEW, VALUES["id_no"])
+    assert fields["mlfb"].status is FieldStatus.CONFIRMED
+    latest = GetHistory(orders).execute(ORDER_NO)[0]
+    assert (latest.action, latest.detail) == (Action.PHOTO_REMOVED, "photo 1; decision to check again: ID number")

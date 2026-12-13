@@ -73,6 +73,23 @@ class UnknownField(DomainError):
         self.field = field
 
 
+class FieldNotConfirmed(DomainError):
+    def __init__(self, field: str):
+        super().__init__(f"{field} has no decision by a person to take back")
+        self.field = field
+
+
+class OrderHasApprovedDevices(DomainError):
+    """An order is deleted only without approved work in it: someone checked those breakers."""
+
+    def __init__(self, count: int):
+        super().__init__(
+            f"{count} device{'' if count == 1 else 's'} of this order {'is' if count == 1 else 'are'} approved; "
+            "reopen them before deleting the order"
+        )
+        self.count = count
+
+
 class OrderNotFound(DomainError):
     def __init__(self, order_no: str):
         super().__init__(f"order {order_no} does not exist")

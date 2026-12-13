@@ -61,7 +61,7 @@ def test_an_empty_queue_gives_nothing(orders, storage):
 def test_a_photo_is_read_and_its_job_finished_with_the_time_it_took(orders, storage):
     job = waiting_photo(orders, storage)
     queue = FakeReadingQueue([job])
-    ocr = FakeOcrReader({PHOTO: [DetectedField("in_rating", "1000A", 0.99, False, None)]})
+    ocr = FakeOcrReader({PHOTO: [DetectedField("in_rating", "1000A", 0.99, False)]})
 
     outcome = worker(orders, storage, queue, ocr).execute()
 

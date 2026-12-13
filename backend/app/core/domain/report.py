@@ -1,16 +1,20 @@
 """The customer's report (the "PL" list): what goes where, decided once for every output format.
 
 The customer fills a fixed sheet: a header (order, customer, cubicle type, who checked it) and pages of
-seven panel blocks. A block is one circuit breaker:
+seven panel blocks. A block is one device. A circuit breaker (values made up):
 
     PANEL NO:1 | No & Rating | QA1                 <- yellow label, first line, without its dash
-               |             | MCB01               <- yellow label, second line, without its dash
-               |             | 5000A               <- rated current
+               |             | ABC01               <- yellow label, second line, without its dash
+               |             | 1000A               <- rated current
                |             |
-               | MLFB        | OE/260603600079     <- ID number (green when a person confirmed it)
-               |             | 3WA1350-5FE61-8EA4  <- MLFB
-               |             | Z C11 D80 F40       <- option codes after "Z "
+               | MLFB        | OE/123456789012     <- ID number (green when a person confirmed it)
+               |             | 3WA1110-3AE02-1AA0  <- MLFB
+               |             | Z A12 B34           <- option codes after "Z "
                |             |
+
+A current transformer fills the same block with its yellow label and ratio (No & Rating) and its serial
+number (first MLFB line, green when confirmed); a voltage transformer with its yellow label and serial
+number. The sample sheet holds only breakers, so where transformers go is an assumption to confirm.
 
 This module turns an order into those pages and lines. The Excel and the PDF writer only draw them, so the
 two files can never disagree, and every printing rule is tested here without a spreadsheet or a PDF library.
@@ -22,6 +26,7 @@ are ever printed.
 
 from dataclasses import dataclass
 
+from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order
 from app.core.domain.fields import FieldStatus
 
@@ -36,11 +41,11 @@ DRAFT_MARK = "TASLAK / DRAFT"
 
 @dataclass(frozen=True)
 class DeviceBlock:
-    """The values of one approved breaker, line by line, as they are printed."""
+    """The values of one approved device, line by line, as they are printed."""
 
     rating_lines: tuple[str, ...]  # always LINES_PER_SECTION lines, empty strings where nothing is printed
-    mlfb_lines: tuple[str, ...]  # always LINES_PER_SECTION lines
-    id_confirmed: bool  # a person checked the ID number: its cell is green
+    mlfb_lines: tuple[str, ...]  # always LINES_PER_SECTION lines; the first is the identifying number
+    id_confirmed: bool  # a person checked the identifying number (ID or serial): its cell is green
 
 
 @dataclass(frozen=True)
@@ -111,18 +116,24 @@ def _device_block(device: Device) -> DeviceBlock:
     def value(name: str) -> str:
         return device.fields[name].value or ""
 
-    rating = [*yellow_label_lines(value("yellow_label")), value("in_rating")]
-    options = value("mlfb_options")
-    mlfb = [value("id_no"), value("mlfb"), f"Z {options}" if options else ""]
+    label = list(yellow_label_lines(value("yellow_label")))
+    if device.device_type is DeviceType.CIRCUIT_BREAKER:
+        options = value("mlfb_options")
+        rating = [*label, value("in_rating")]
+        mlfb, identity = [value("id_no"), value("mlfb"), f"Z {options}" if options else ""], "id_no"
+    elif device.device_type is DeviceType.CURRENT_TRANSFORMER:
+        rating, mlfb, identity = [*label, value("ratio")], [value("serial_no")], "serial_no"
+    else:  # a voltage transformer
+        rating, mlfb, identity = label, [value("serial_no")], "serial_no"
     return DeviceBlock(
         rating_lines=_pad(rating),
         mlfb_lines=_pad(mlfb),
-        id_confirmed=device.fields["id_no"].status is FieldStatus.CONFIRMED,
+        id_confirmed=device.fields[identity].status is FieldStatus.CONFIRMED,
     )
 
 
 def yellow_label_lines(value: str) -> tuple[str, str]:
-    """"-QA1 / -MCB01" -> ("QA1", "MCB01"): one line per part, without the leading dash, as on the sheet.
+    """"-QA1 / -ABC01" -> ("QA1", "ABC01"): one line per part, without the leading dash, as on the sheet.
 
     A label with more than two parts keeps the rest on the second line, so nothing is lost; one with a
     single part leaves the second line empty.
