@@ -1,13 +1,10 @@
 import { useState } from 'react'
-import { addIcons } from '@siemens/ix-icons'
 import { iconChevronDownSmall, iconChevronRightSmall } from '@siemens/ix-icons/icons'
 import { IxIcon, IxSpinner } from '@siemens/ix-react'
 import type { HistoryEntry } from '../api/client'
 import { useHistory } from '../orders/queries'
 import ErrorBar from './ErrorBar'
 import { localTime, READER } from './format'
-
-addIcons({ iconChevronDownSmall, iconChevronRightSmall })
 
 /** What each kind of line says; the entry's detail (a value, a photo number, a file type) follows it. */
 const SAID: Record<HistoryEntry['action'], (panel: string) => string> = {

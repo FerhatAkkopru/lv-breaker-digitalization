@@ -39,7 +39,7 @@ VALUES = {
 
 
 def detected(name, confidence=0.99, box=None, value=None) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, False, None, box)
+    return DetectedField(name, value or VALUES[name], confidence, False, box)
 
 
 STRONG_OCR = {

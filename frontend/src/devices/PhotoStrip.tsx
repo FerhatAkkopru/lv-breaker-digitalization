@@ -1,11 +1,8 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { addIcons } from '@siemens/ix-icons'
 import { iconError, iconPhotoCameraAdd, iconSuccess, iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxProgressIndicator, IxSpinner } from '@siemens/ix-react'
 import type { Photo } from '../api/client'
 import AuthImage from '../common/AuthImage'
-
-addIcons({ iconError, iconPhotoCameraAdd, iconSuccess, iconTrashcan })
 
 const MAX_PHOTOS = 5 // PHOTOS_PER_UPLOAD in the backend, which checks it as well
 const ACCEPTED = ['image/jpeg', 'image/png']

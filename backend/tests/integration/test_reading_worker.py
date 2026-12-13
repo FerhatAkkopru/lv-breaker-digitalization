@@ -21,7 +21,7 @@ ORDER_NO = "1234567890"
 
 class OcrStandIn:
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
-        return [DetectedField("id_no", "OE/123456789012", 0.99, False, None, (10, 10, 120, 40))]
+        return [DetectedField("id_no", "OE/123456789012", 0.99, False, (10, 10, 120, 40))]
 
 
 @pytest.fixture

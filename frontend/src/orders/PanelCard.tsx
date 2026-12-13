@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconPhotoCamera, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxIconButton } from '@siemens/ix-react'
 import type { Device, Panel } from '../api/client'
@@ -10,8 +9,6 @@ import StatusChip from '../common/StatusChip'
 import { deviceIdentity } from '../devices/identity'
 import { panelRemoveBlocker } from '../devices/removable'
 import { DEVICE_TYPE_LABEL } from './labels'
-
-addIcons({ iconPhotoCamera, iconPlus, iconTrashcan })
 
 interface Props {
   orderNo: string

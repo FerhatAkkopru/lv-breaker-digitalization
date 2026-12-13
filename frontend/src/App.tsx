@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconList } from '@siemens/ix-icons/icons'
 import {
   IxApplication,
@@ -19,8 +18,6 @@ import OrderPage from './orders/OrderPage'
 import OrdersPage from './orders/OrdersPage'
 import SignIn from './session/SignIn'
 import { useSession } from './session/session'
-
-addIcons({ iconList })
 
 export default function App() {
   const { user, signOut } = useSession()

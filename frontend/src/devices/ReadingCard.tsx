@@ -1,11 +1,8 @@
-import { addIcons } from '@siemens/ix-icons'
 import { iconPen } from '@siemens/ix-icons/icons'
 import { IxButton, IxIconButton } from '@siemens/ix-react'
 import type { Reading } from '../api/client'
 import AuthImage from '../common/AuthImage'
 import type { ReadingGroup } from './readingGroups'
-
-addIcons({ iconPen })
 
 const MAX_CROPS = 3
 const SOURCE_NAME = { ocr: 'OCR', llm: 'LLM' } as const

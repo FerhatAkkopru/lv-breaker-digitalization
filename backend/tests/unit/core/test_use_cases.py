@@ -42,8 +42,8 @@ VALUES = {
 }
 
 
-def detected(name, confidence=0.99, value=None, crop=None, corrected=False, box=None) -> DetectedField:
-    return DetectedField(name, value or VALUES[name], confidence, corrected, crop, box)
+def detected(name, confidence=0.99, value=None, corrected=False, box=None) -> DetectedField:
+    return DetectedField(name, value or VALUES[name], confidence, corrected, box)
 
 
 # front photo: ID, In and yellow label; side photo: MLFB and options

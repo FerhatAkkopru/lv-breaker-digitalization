@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxInput, IxSpinner } from '@siemens/ix-react'
 import ErrorBar from '../common/ErrorBar'
@@ -9,8 +8,6 @@ import NewOrderForm from './NewOrderForm'
 import DeviceResults from './DeviceResults'
 import OrderTable from './OrderTable'
 import { useOrderList } from './queries'
-
-addIcons({ iconPlus })
 
 export default function OrdersPage() {
   const orders = useOrderList()

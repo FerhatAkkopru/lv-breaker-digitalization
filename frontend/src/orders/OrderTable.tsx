@@ -1,11 +1,8 @@
 import { Link } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconChevronRightSmall } from '@siemens/ix-icons/icons'
 import { IxIcon } from '@siemens/ix-react'
 import type { OrderSummary } from '../api/client'
 import { changedBy, localTime } from '../common/format'
-
-addIcons({ iconChevronRightSmall })
 
 /**
  * The orders as rows that open on a tap. On a wide screen the details sit in columns; on a phone the

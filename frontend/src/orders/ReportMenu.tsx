@@ -1,12 +1,9 @@
 import { useState } from 'react'
-import { addIcons } from '@siemens/ix-icons'
 import { iconDocument, iconDownload, iconPdfDocument } from '@siemens/ix-icons/icons'
 import { IxDropdownButton, IxDropdownHeader, IxDropdownItem } from '@siemens/ix-react'
 import type { Order, ReportFormat } from '../api/client'
 import { saveFile } from '../common/saveFile'
 import { useSession } from '../session/session'
-
-addIcons({ iconDocument, iconDownload, iconPdfDocument })
 
 interface Props {
   order: Order

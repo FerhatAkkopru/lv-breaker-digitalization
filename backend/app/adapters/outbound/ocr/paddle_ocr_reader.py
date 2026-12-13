@@ -124,8 +124,7 @@ class PaddleOcrReader:
                     value=extraction.value,
                     confidence=extraction.score,
                     corrected=extraction.corrected,
-                    crop=self._crop(pixels, region) if region else None,
-                    box=region,  # the same region the crop shows
+                    box=region,  # the storage cuts this region out when the screen or the LLM needs it
                 )
             )
         return detected
@@ -137,9 +136,3 @@ class PaddleOcrReader:
         x1, y1 = max(box[0] - pad, 0), max(box[1] - pad, 0)
         x2, y2 = min(box[2] + pad, width), min(box[3] + pad, height)
         return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
-
-    @staticmethod
-    def _crop(pixels: np.ndarray, region: Box) -> bytes | None:
-        x1, y1, x2, y2 = region
-        ok, encoded = cv2.imencode(".jpg", pixels[y1:y2, x1:x2])
-        return encoded.tobytes() if ok else None

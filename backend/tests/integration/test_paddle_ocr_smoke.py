@@ -27,7 +27,7 @@ def test_real_photo_is_read_end_to_end(tmp_path):
     for field in found:
         status = "valid" if CIRCUIT_BREAKER.field(field.name).validate(field.value) else "INVALID FORMAT"
         print(f"{field.name:<13} {field.value:<22} {field.confidence:.3f}  corrected={field.corrected}  "
-              f"crop={len(field.crop or b'')} bytes  {status}")
+              f"box={field.box}  {status}")
 
     assert found, "PaddleOCR found none of the breaker fields on this photo"
-    assert all(field.crop for field in found)
+    assert all(field.box for field in found)

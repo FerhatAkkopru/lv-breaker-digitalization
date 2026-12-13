@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxIconButton, IxMessageBar, IxSpinner } from '@siemens/ix-react'
 import { ApiError, type Device, type Field } from '../api/client'
@@ -21,8 +20,6 @@ import FieldReview, { type Decision } from './FieldReview'
 import PhotoStrip from './PhotoStrip'
 import PhotoViewer from './PhotoViewer'
 import SecondOpinionBar from './SecondOpinionBar'
-
-addIcons({ iconTrashcan })
 
 /** Why the device cannot be approved yet, in words; null when it can. The backend checks the same rules. */
 function approveBlocker(device: Device, waiting: number): string | null {

@@ -46,11 +46,11 @@ class OcrStandIn:
 
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         return [
-            DetectedField("mlfb", "3WA1234-5AB67-8CD9", 0.99, False, b"crop", (0, 0, 100, 20)),
-            DetectedField("mlfb_options", "A12 B34", 0.99, False, b"crop", (0, 20, 100, 40)),
-            DetectedField("id_no", "OE/123456789012", 0.70, False, b"crop", (10, 50, 190, 80)),
-            DetectedField("in_rating", "1000A", 0.99, False, b"crop", (0, 80, 60, 100)),
-            DetectedField("yellow_label", "-QA1 / -ABC01", 0.99, False, b"crop", (100, 80, 200, 120)),
+            DetectedField("mlfb", "3WA1234-5AB67-8CD9", 0.99, False, (0, 0, 100, 20)),
+            DetectedField("mlfb_options", "A12 B34", 0.99, False, (0, 20, 100, 40)),
+            DetectedField("id_no", "OE/123456789012", 0.70, False, (10, 50, 190, 80)),
+            DetectedField("in_rating", "1000A", 0.99, False, (0, 80, 60, 100)),
+            DetectedField("yellow_label", "-QA1 / -ABC01", 0.99, False, (100, 80, 200, 120)),
         ]
 
 

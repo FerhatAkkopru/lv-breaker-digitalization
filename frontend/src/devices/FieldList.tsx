@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react'
-import { addIcons } from '@siemens/ix-icons'
 import { iconChevronRightSmall, iconSuccess, iconSuccessFilled, iconWarningFilled } from '@siemens/ix-icons/icons'
 import { IxIcon } from '@siemens/ix-react'
 import type { Field } from '../api/client'
-
-addIcons({ iconChevronRightSmall, iconSuccess, iconSuccessFilled, iconWarningFilled })
 
 interface Props {
   fields: Field[]

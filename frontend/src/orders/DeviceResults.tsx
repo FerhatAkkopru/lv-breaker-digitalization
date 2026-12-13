@@ -1,13 +1,10 @@
 import { Link } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconChevronRightSmall } from '@siemens/ix-icons/icons'
 import { IxIcon, IxSpinner } from '@siemens/ix-react'
 import ErrorBar from '../common/ErrorBar'
 import StatusChip from '../common/StatusChip'
 import { DEVICE_TYPE_LABEL } from './labels'
 import { useDeviceSearch } from './queries'
-
-addIcons({ iconChevronRightSmall })
 
 const FIELD_LABEL = { id_no: 'ID', mlfb: 'MLFB', yellow_label: 'Yellow label' } as const
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { addIcons } from '@siemens/ix-icons'
 import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxNumberInput, IxSpinner } from '@siemens/ix-react'
 import ChangeError from '../common/ChangeError'
@@ -12,8 +11,6 @@ import StatusChip from '../common/StatusChip'
 import PanelCard from './PanelCard'
 import ReportMenu from './ReportMenu'
 import { useOrder, useOrderChange } from './queries'
-
-addIcons({ iconPlus })
 
 export default function OrderPage() {
   const { orderNo = '' } = useParams()
