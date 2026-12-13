@@ -46,6 +46,7 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 3.1 | Panel 1 → **Add circuit breaker** | *Circuit breaker 1*, no photos yet | |
 | 3.2 | Upload the non-image file | Refused, nothing is stored | |
 | 3.3 | Upload six photos at once | "Upload at most 5 photos at once." | |
+| 3.3b | Choose a photo whose label lies on its side, turn it in the tray until the label reads upright, upload | The thumbnail is upright; the values are read in about the time of one upright photo | |
 | 3.4 | Upload the 3–5 photos of the breaker | Thumbnails with a spinner, then ticks one by one; you can leave the page meanwhile | |
 | 3.5 | Watch the fields while photos are read | **Approve** stays off until every photo is read | |
 | 3.6 | Tap a thumbnail | The photo opens large; the arrows (or ← →) go to the next one, the back arrow closes it | |

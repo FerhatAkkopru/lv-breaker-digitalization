@@ -52,13 +52,14 @@ class LocalPhotoStorage:
         # scale; our per-format limits above are the ones that apply.
         Image.MAX_IMAGE_PIXELS = max(Image.MAX_IMAGE_PIXELS or 0, max_jpeg_pixels, max_png_pixels)
 
-    def save(self, data: bytes) -> str:
+    def save(self, data: bytes, turn: int = 0) -> str:
         image = self._open(data)
-        upright = ImageOps.exif_transpose(image).convert("RGB")
-        upright.thumbnail((self._max_side, self._max_side), Image.Resampling.LANCZOS)  # only ever shrinks
+        # as the camera held it (EXIF), then as the person turned it on the screen before uploading
+        photo = upright(ImageOps.exif_transpose(image).convert("RGB"), turn)
+        photo.thumbnail((self._max_side, self._max_side), Image.Resampling.LANCZOS)  # only ever shrinks
 
         buffer = BytesIO()
-        upright.save(buffer, format="JPEG", quality=self._jpeg_quality)  # no exif/icc passed: none written
+        photo.save(buffer, format="JPEG", quality=self._jpeg_quality)  # no exif/icc passed: none written
 
         name = f"{uuid4().hex}.jpg"
         self._write_atomically(name, buffer.getvalue())

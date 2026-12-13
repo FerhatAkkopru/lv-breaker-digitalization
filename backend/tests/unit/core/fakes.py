@@ -106,9 +106,9 @@ class InMemoryPhotoStorage:
         self.files: dict[str, bytes] = {}
         self._clean = clean
 
-    def save(self, data: bytes) -> str:
+    def save(self, data: bytes, turn: int = 0) -> str:
         name = f"photo-{len(self.files) + 1}.jpg"
-        self.files[name] = self._clean(data)
+        self.files[name] = self._clean(data) + (f"~{turn}".encode() if turn else b"")  # the turn, to check it
         return name
 
     def load(self, stored_name: str) -> bytes:

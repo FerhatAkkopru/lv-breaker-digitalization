@@ -74,6 +74,12 @@ def test_sideways_photo_is_turned_upright_before_metadata_is_removed(storage):
     assert stored.getpixel((stored.width - 5, 5))[0] < 50  # the black mark moved to the top-right
 
 
+def test_a_photo_the_person_turned_is_stored_turned(storage):
+    stored = open_stored(storage, storage.save(image_bytes(size=(200, 100)), turn=1))
+
+    assert stored.size == (100, 200)  # a quarter clockwise: the label stands upright
+
+
 def test_large_photo_is_scaled_down_keeping_its_shape(tmp_path):
     storage = LocalPhotoStorage(tmp_path, max_side=500)
     stored = open_stored(storage, storage.save(image_bytes(size=(2000, 1000))))

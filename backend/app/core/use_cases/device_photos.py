@@ -33,8 +33,12 @@ class AddDevicePhotos:
         *,
         user: str,
         expected_version: int | None = None,
+        turns: list[int] | None = None,
     ) -> list[UUID]:
         """Store the photos and queue them for reading; returns the new photo ids.
+
+        turns: for each photo, how many quarters clockwise the person turned it on the screen, so a label
+        photographed sideways is stored upright and read once (none: as taken).
 
         All or nothing: if one photo is refused or the order was changed meanwhile, the photos
         already written are deleted again, so no file is left without a record.
@@ -46,8 +50,8 @@ class AddDevicePhotos:
 
         stored: list[str] = []
         try:
-            for upload in images:
-                stored.append(self._storage.save(upload))  # raises InvalidPhoto for anything that is not an image
+            for upload, turn in zip(images, turns or [0] * len(images), strict=True):
+                stored.append(self._storage.save(upload, turn))  # raises InvalidPhoto for anything not an image
             photos = [Photo(uuid4(), name, PhotoStatus.PENDING) for name in stored]
             for photo in photos:
                 device.add_photo(photo)

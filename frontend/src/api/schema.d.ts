@@ -68,7 +68,9 @@ export interface paths {
         };
         /**
          * Search Devices
-         * @description Devices in every order whose ID number, MLFB or yellow label contains `q` (at least 3 characters).
+         * @description Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+         *
+         *     `q` needs 3 characters at least; shorter text finds nothing.
          */
         get: operations["search_devices_api_devices_get"];
         put?: never;
@@ -459,6 +461,11 @@ export interface components {
              * @description photos of the same device (PHOTOS_PER_UPLOAD at most)
              */
             files: string[];
+            /**
+             * Turns
+             * @description per photo, in order: quarter turns clockwise to store it upright (0-3); none: as taken
+             */
+            turns?: number[] | null;
         };
         /** ConfirmFieldRequest */
         ConfirmFieldRequest: {

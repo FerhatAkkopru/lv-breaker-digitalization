@@ -108,6 +108,14 @@ def test_upload_stores_the_photos_and_queues_them_without_reading(orders, storag
     assert set(storage.files.values()) == {FRONT, SIDE}
 
 
+def test_each_photo_is_stored_turned_as_the_person_turned_it(orders, storage):
+    device_id = setup_device(orders)
+
+    AddDevicePhotos(orders, storage).execute(ORDER_NO, device_id, [FRONT, SIDE], user="tester", turns=[1, 0])
+
+    assert sorted(storage.files.values()) == sorted([FRONT + b"~1", SIDE])
+
+
 def test_an_invalid_photo_rejects_the_whole_upload_and_leaves_no_files(orders):
     def clean(data: bytes) -> bytes:
         if data == b"not-an-image":

@@ -174,10 +174,12 @@ export function createApi(user: string) {
       deviceId: string,
       files: File[],
       onProgress?: (fraction: number) => void,
+      turns?: number[], // per photo, quarter turns clockwise the person gave it on the screen
     ): Promise<Versioned<Order>> =>
       new Promise((resolve, reject) => {
         const form = new FormData()
         files.forEach((file) => form.append('files', file))
+        if (turns?.some(Boolean)) turns.forEach((turn) => form.append('turns', String(turn)))
         const xhr = new XMLHttpRequest()
         xhr.open('POST', `${orderPath(orderNo)}/devices/${deviceId}/photos`)
         xhr.setRequestHeader('Authorization', `Demo ${user}`)

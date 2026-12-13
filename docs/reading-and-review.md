@@ -51,7 +51,8 @@ A value that does not match its format is never dropped: it goes to a person, wh
 3. **Sideways labels:** when fields are missing and most text lines stand upright on the photo (the label was
    photographed on its side, common on transformers), the photo is read again turned a quarter clockwise and
    counter-clockwise, and the reading that found most is kept. Each value remembers the turn, so its crop is
-   shown and sent to the LLM upright. This costs two more OCR runs, only for such photos.
+   shown and sent to the LLM upright. This costs two more OCR runs, only for such photos, so the screen lets
+   the person turn a photo upright before it is uploaded; the server stores it turned and reads it once.
 4. **Character fixes** that the format makes safe: `O` read for `0` where a digit must be, a dropped dash on the
    yellow label, `/` missing after `OE`. A fixed reading is marked *characters corrected* and never counts as
    sure on its own.

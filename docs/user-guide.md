@@ -36,7 +36,9 @@ page), after one more question. Its photos and readings go with it. An approved 
 
 On the breaker's page, **Add photos**: on a phone choose the camera, on a computer pick files or drop them on
 the page. Take every label of the breaker: the front type label (MLFB, ID, In), the options (`Z=`), the yellow
-label. Up to five photos at a time.
+label. Up to five photos at a time. The chosen photos wait in a tray first: turn any photo whose label lies
+on its side with the turn button until the text reads upright (or leave one out with ×), then **Upload**.
+Upright photos are read faster.
 
 The photos are read in the background (a few seconds each); you can leave the page. Each thumbnail shows its
 state: a spinner while it is read, a tick when it is read, a red frame if it could not be read (tap it and

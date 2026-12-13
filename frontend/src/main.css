@@ -820,6 +820,56 @@ h3 {
   max-width: 20rem;
 }
 
+/* Chosen photos before they are sent: each can be turned upright or left out */
+.upload-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px dashed var(--line-strong);
+}
+
+.upload-tray p {
+  margin: 0;
+}
+
+.upload-tray__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.upload-tray__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* square, so the photo stays inside whichever way it is turned */
+.upload-tray__frame {
+  display: grid;
+  place-items: center;
+  width: 7.5rem;
+  height: 7.5rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) / 2);
+  background-color: var(--surface);
+}
+
+.upload-tray__frame img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 0.15s;
+}
+
+.upload-tray__actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
 /* "Photo 2 removed. Undo", with a bar that runs out when the removal is sent */
 .undo-row {
   position: relative;

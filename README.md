@@ -133,6 +133,10 @@ attribute picks one. The choice is kept in the browser; without one, the system 
 script (`public/theme.js`, a file so the Content-Security-Policy can forbid inline scripts) applies it before the first paint, so the page never flashes in the wrong colours. The
 app's own styles use only theme tokens (plus a light petrol tint in the light theme), so both schemes follow.
 
+**Turning a photo before upload:** chosen photos wait in a tray where each can be turned a quarter at a time
+(or left out) before they are sent; the turns go with the upload and the server stores the photo turned, so a
+sideways label is read once instead of being tried three ways.
+
 **Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail. For six
 seconds it can be undone: the screen waits before it sends the removal, so undoing only forgets the request
 and nothing has to be put back (leaving the page sends it at once). The photo, its file and everything read from it, by OCR and by the LLM, go; every field is

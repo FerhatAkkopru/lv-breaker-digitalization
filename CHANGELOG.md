@@ -12,6 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   label), the other two device groups of the brief: their own formats and reading rules, measured on six
   sample photos (17 of 17 fields right); the add tile of a panel offers all three types
 - Labels photographed on their side are read again turned a quarter; their crops are shown and sent upright
+- Chosen photos can be turned upright (or left out) before upload; the server stores them turned, so they are
+  read once (`turns` form field of the upload)
 - Device types are pluggable: fields and formats in the core, reading rules per type in the OCR adapter
 - History: who did what and when (uploads, readings, decisions with their values, approvals, removals, report
   downloads), written with each change and never edited; `GET /api/orders/{order_no}/history` and a "History"

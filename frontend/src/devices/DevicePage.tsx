@@ -44,8 +44,8 @@ export default function DevicePage() {
   const [askingRemove, setAskingRemove] = useState(false)
   const navigate = useNavigate()
 
-  const upload = useOrderChange(orderNo, (api, etag, files: File[]) =>
-    api.uploadPhotos(orderNo, etag, deviceId, files, setProgress),
+  const upload = useOrderChange(orderNo, (api, etag, { files, turns }: { files: File[]; turns: number[] }) =>
+    api.uploadPhotos(orderNo, etag, deviceId, files, setProgress, turns),
   )
   const retry = useOrderChange(orderNo, (api, etag, photoId: string) =>
     api.retryPhoto(orderNo, etag, deviceId, photoId),
@@ -155,12 +155,12 @@ export default function DevicePage() {
     )
   }
 
-  function startUpload(files: File[]) {
+  function startUpload(files: File[], turns: number[]) {
     resetAll()
     setRejected(null)
     setSending(files.length)
     setProgress(0)
-    upload.mutate(files, { onSettled: () => setProgress(null) })
+    upload.mutate({ files, turns }, { onSettled: () => setProgress(null) })
   }
 
   const status = device && (

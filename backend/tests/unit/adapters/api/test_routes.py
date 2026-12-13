@@ -239,6 +239,21 @@ def test_upload_answers_at_once_with_the_photos_waiting_to_be_read(client):
     assert [(p["status"], p["error"]) for p in photos] == [("pending", None), ("pending", None)]
 
 
+def test_photos_turned_on_the_screen_are_stored_turned(client):
+    device_id, etag = order_with_device(client)
+    files = [("files", (f"photo{i}.jpg", jpeg(), "image/jpeg")) for i in range(2)]
+    url = f"/api/orders/{ORDER}/devices/{device_id}/photos"
+
+    wrong = client.post(url, files=files, data={"turns": ["1"]}, headers=as_ali(etag))  # one turn for two photos
+    assert wrong.status_code == 422
+    response = client.post(url, files=files, data={"turns": ["1", "0"]}, headers=as_ali(etag))
+
+    assert response.status_code == 202
+    first, second = (client.photos.load(p["url"].rsplit("/", 1)[1]) for p in device_of(response.json())["photos"])
+    assert Image.open(BytesIO(first)).size == (150, 200)  # the 200x150 photo turned a quarter
+    assert Image.open(BytesIO(second)).size == (200, 150)
+
+
 def test_read_photos_show_their_readings_and_each_reading_points_to_its_region(client):
     device_id, etag = order_with_device(client)
     upload(client, device_id, etag, jpeg(), jpeg())

@@ -11,7 +11,7 @@ plain functions in a thread pool so one slow upload does not block other request
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 
 from app.adapters.inbound.api import schemas
 from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, etag
@@ -225,9 +225,15 @@ def upload_photos(
     user: CurrentUser,
     version: ExpectedVersion,
     response: Response,
+    turns: Annotated[
+        list[int] | None,
+        Form(description="per photo, in order: quarter turns clockwise to store it upright (0-3); none: as taken"),
+    ] = None,
 ) -> schemas.OrderResponse:
     if not 1 <= len(files) <= services.photos_per_upload:
         raise InvalidPhoto(f"send between 1 and {services.photos_per_upload} photos at once")
+    if turns is not None and (len(turns) != len(files) or any(not 0 <= turn <= 3 for turn in turns)):
+        raise InvalidPhoto("send one turn (0 to 3) per photo, or none")
     images = []
     for upload in files:
         data = upload.file.read(services.photo_max_bytes + 1)  # never read more than the limit into memory
@@ -236,7 +242,9 @@ def upload_photos(
         images.append(data)
     # 202: the photos are stored and queued; the reading worker reads them shortly after.
     # The answer shows them as "pending"; the screen asks again until they are read.
-    services.add_device_photos.execute(order_no, device_id, images, user=user, expected_version=version)
+    services.add_device_photos.execute(
+        order_no, device_id, images, user=user, expected_version=version, turns=turns
+    )
     return _current(services, response, order_no)
 
 

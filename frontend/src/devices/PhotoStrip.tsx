@@ -1,6 +1,14 @@
-import { useRef, useState, type DragEvent } from 'react'
-import { iconError, iconPhotoCameraAdd, iconSuccess, iconTrashcan, iconUndo } from '@siemens/ix-icons/icons'
-import { IxButton, IxIcon, IxProgressIndicator, IxSpinner } from '@siemens/ix-react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import {
+  iconClose,
+  iconError,
+  iconPhotoCameraAdd,
+  iconRotate,
+  iconSuccess,
+  iconTrashcan,
+  iconUndo,
+} from '@siemens/ix-icons/icons'
+import { IxButton, IxIcon, IxIconButton, IxProgressIndicator, IxSpinner } from '@siemens/ix-react'
 import type { Photo } from '../api/client'
 import AuthImage from '../common/AuthImage'
 import { UNDO_SECONDS } from './useDelayedRemoval'
@@ -16,7 +24,8 @@ interface Props {
   /** null when nothing is being sent; otherwise how much of the upload has reached the server (0..1). */
   progress: number | null
   sending: number
-  onUpload: (files: File[]) => void
+  /** Uploads the chosen photos; turns: per photo, the quarter turns clockwise the person gave it. */
+  onUpload: (files: File[], turns: number[]) => void
   onRejected: (message: string) => void
   onOpen: (index: number) => void
   /** Removes a photo with what was read from it, after a few seconds in which it can be undone. */
@@ -24,6 +33,13 @@ interface Props {
   /** Photos removed a moment ago, still waiting for their removal to be sent. */
   removed: string[]
   onUndoRemove: (photoId: string) => void
+}
+
+/** A photo chosen but not uploaded yet, with the turn the person gave it so its label stands upright. */
+interface Chosen {
+  file: File
+  preview: string // an object URL, revoked when the photo is uploaded or left out
+  turn: number // quarter turns clockwise, 0-3
 }
 
 /**
@@ -46,19 +62,39 @@ export default function PhotoStrip({
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  // Chosen photos wait here first: one lying on its side is turned before it is sent, so the server reads it
+  // once instead of trying it turned both ways.
+  const [chosen, setChosen] = useState<Chosen[]>([])
+  const previews = useRef<string[]>([])
+  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), [])
+
+  function choose(next: Chosen[]) {
+    const kept = new Set(next.map((photo) => photo.preview))
+    previews.current.filter((url) => !kept.has(url)).forEach((url) => URL.revokeObjectURL(url))
+    previews.current = [...kept]
+    setChosen(next)
+  }
+
+  function send() {
+    onUpload(
+      chosen.map((photo) => photo.file),
+      chosen.map((photo) => photo.turn),
+    )
+    choose([])
+  }
 
   function take(list: FileList | null) {
     const files = [...(list ?? [])]
     if (files.length === 0) return
     if (files.some((file) => !ACCEPTED.includes(file.type))) onRejected('Only JPEG and PNG photos can be uploaded.')
     else if (files.length > MAX_PHOTOS) onRejected(`Upload at most ${MAX_PHOTOS} photos at once.`)
-    else onUpload(files)
+    else choose(files.map((file) => ({ file, preview: URL.createObjectURL(file), turn: 0 })))
   }
 
   function drop(event: DragEvent) {
     event.preventDefault()
     setDragging(false)
-    if (canAdd && progress === null) take(event.dataTransfer.files)
+    if (canAdd && progress === null && chosen.length === 0) take(event.dataTransfer.files)
   }
 
   const percent = progress === null ? 0 : Math.round(progress * 100)
@@ -77,7 +113,7 @@ export default function PhotoStrip({
     >
       <div className="photo-strip__row">
         {/* First, so taking another photo never needs a scroll along the row. */}
-        {canAdd && progress === null && (
+        {canAdd && progress === null && chosen.length === 0 && (
           <button type="button" className="photo-add" onClick={() => input.current?.click()}>
             <IxIcon name={iconPhotoCameraAdd} size="24" />
             <span>{photos.length === 0 ? 'Add label photos' : 'Add photos'}</span>
@@ -136,6 +172,53 @@ export default function PhotoStrip({
         />
       </div>
 
+      {chosen.length > 0 && (
+        <div className="upload-tray" role="group" aria-label="Photos to upload">
+          <p className="small">
+            Turn a photo until its label reads upright, then upload. Upright photos are read faster.
+          </p>
+          <div className="upload-tray__row">
+            {chosen.map((photo, index) => (
+              <div key={photo.preview} className="upload-tray__item">
+                <span className="upload-tray__frame">
+                  <img
+                    src={photo.preview}
+                    alt={`Photo ${index + 1} to upload`}
+                    style={{ transform: `rotate(${photo.turn * 90}deg)` }}
+                  />
+                </span>
+                <span className="upload-tray__actions">
+                  <IxIconButton
+                    icon={iconRotate}
+                    variant="secondary"
+                    size="24"
+                    aria-label={`Turn photo ${index + 1} a quarter clockwise`}
+                    title="Turn a quarter clockwise"
+                    onClick={() => choose(chosen.map((other) => (other === photo ? turned(other) : other)))}
+                  />
+                  <IxIconButton
+                    icon={iconClose}
+                    variant="subtle-tertiary"
+                    size="24"
+                    aria-label={`Leave out photo ${index + 1}`}
+                    title="Leave out"
+                    onClick={() => choose(chosen.filter((other) => other !== photo))}
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
+          <span className="confirm-row__actions">
+            <IxButton variant="subtle-secondary" onClick={() => choose([])}>
+              Cancel
+            </IxButton>
+            <IxButton onClick={send}>
+              Upload {chosen.length} photo{chosen.length === 1 ? '' : 's'}
+            </IxButton>
+          </span>
+        </div>
+      )}
+
       {removed.map((id) => {
         const index = photos.findIndex((photo) => photo.id === id)
         if (index < 0) return null
@@ -167,4 +250,9 @@ export default function PhotoStrip({
       )}
     </section>
   )
+}
+
+/** The photo turned one more quarter clockwise. */
+function turned(photo: Chosen): Chosen {
+  return { ...photo, turn: (photo.turn + 1) % 4 }
 }
