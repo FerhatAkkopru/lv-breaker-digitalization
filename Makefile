@@ -12,12 +12,12 @@ TO           ?= -1
 N            ?= 2
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs workers dev-api dev-worker dev-ui db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations
+.PHONY: help up down logs workers dev-api dev-worker dev-ui db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations audit
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
 
-up: ## Build and start db, migrate, the API and the reading worker
+up: ## Build and start everything; the screens are then on http://localhost:8080
 	$(COMPOSE) up -d --build
 
 down: ## Stop everything (data volumes are kept)
@@ -76,9 +76,15 @@ db-restore: ## Restore a backup: make db-restore FILE=data/backups/....dump
 	$(COMPOSE) start backend worker
 
 db-check-migrations: ## Prove every migration can be undone: up, down to base, up again, in a throwaway database
+	$(COMPOSE) build migrate
 	$(COMPOSE) exec -T db sh -c 'dropdb -U "$$POSTGRES_USER" --if-exists $(CHECK_DB) && createdb -U "$$POSTGRES_USER" $(CHECK_DB)'
 	$(COMPOSE) run --rm migrate sh -c 'export DATABASE_URL="$${DATABASE_URL%/*}/$(CHECK_DB)" \
 	  && alembic upgrade head && alembic downgrade base && alembic upgrade head && alembic check'; \
 	 status=$$?; \
 	 $(COMPOSE) exec -T db sh -c 'dropdb -U "$$POSTGRES_USER" --if-exists $(CHECK_DB)'; \
 	 [ $$status -eq 0 ] && echo "Migrations go up and down cleanly." || { echo "Migration check FAILED."; exit $$status; }
+
+audit: ## Look for known vulnerabilities in the backend and frontend dependencies
+	cd backend && req=$$(mktemp) && uv export --frozen --no-dev --no-hashes --no-emit-project -o $$req >/dev/null \
+	  && uvx pip-audit --disable-pip --no-deps -r $$req; status=$$?; rm -f $$req; exit $$status
+	cd frontend && npm audit --omit=dev

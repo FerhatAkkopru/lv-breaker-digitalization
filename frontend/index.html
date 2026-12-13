@@ -6,15 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>LV Breaker Digitalization</title>
-    <script>
-      // The theme before the first paint: the user's choice in this browser, otherwise the system setting.
-      ;(function () {
-        var mode
-        try { mode = localStorage.getItem('lv.theme') } catch (e) {}
-        if (mode !== 'light' && mode !== 'dark') mode = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-        document.documentElement.setAttribute('data-ix-color-schema', mode)
-      })()
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

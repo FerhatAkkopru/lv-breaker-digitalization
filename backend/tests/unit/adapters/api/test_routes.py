@@ -507,3 +507,14 @@ def test_the_history_lists_who_did_what_and_can_be_narrowed_to_a_device(client):
     device_only = client.get(f"/api/orders/{ORDER}/history", params={"device_id": device_id}, headers=ALI).json()
     assert [e["action"] for e in device_only] == ["device_added"]
     assert client.get("/api/orders/1234567899/history", headers=ALI).status_code == 404
+
+
+# --- security headers -----------------------------------------------------------
+
+
+def test_every_api_answer_carries_the_security_headers_and_is_not_cached(client):
+    for response in (client.get("/api/health"), client.get("/api/me"), client.get("/api/orders", headers=ALI)):
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["cache-control"] == "no-store"
