@@ -8,7 +8,7 @@ from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
 from app.core.domain.errors import ConcurrentModification
 from app.core.ports.ocr_reader import DetectedField
-from app.core.ports.order_repository import OrderSummary
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 from app.core.ports.reading_queue import ReadingJob
 from app.core.ports.vision_reader import VisionUnavailable
 
@@ -42,6 +42,26 @@ class InMemoryOrderRepository:
             for o in self._orders.values()
         ]
         return sorted(summaries, key=lambda s: s.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
+
+    def find_devices(self, text: str, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        matches = []
+        newest_first = sorted(
+            self._orders.values(), key=lambda o: o.last_changed_at or datetime.min.replace(tzinfo=UTC), reverse=True
+        )
+        for order in newest_first:
+            for number in sorted(order.panels):
+                for position, device in enumerate(order.panels[number].devices):
+                    for name in sorted(fields):
+                        value = device.fields[name].value
+                        if value and text.upper() in value.upper():
+                            matches.append(
+                                DeviceMatch(
+                                    order.order_no, order.customer, number, position + 1, device.id,
+                                    device.device_type.value, device.is_approved, name, value,
+                                )
+                            )
+                            break
+        return matches[:limit]
 
     def save(self, order: Order) -> None:
         stored = self._orders.get(order.order_no)

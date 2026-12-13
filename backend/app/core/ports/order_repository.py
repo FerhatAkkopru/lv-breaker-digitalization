@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from app.core.domain.entities import Order
 
@@ -21,11 +22,31 @@ class OrderSummary:
     last_changed_at: datetime | None
 
 
+@dataclass(frozen=True)
+class DeviceMatch:
+    """A device whose ID number, MLFB or yellow label contains the searched text."""
+
+    order_no: str
+    customer: str
+    panel_number: int
+    device_number: int  # from 1, as on the screen: "Circuit breaker 2"
+    device_id: UUID
+    device_type: str
+    approved: bool
+    field: str  # where the text was found: id_no, mlfb or yellow_label
+    value: str
+
+
 class OrderRepository(Protocol):
     def get(self, order_no: str) -> Order | None: ...
 
     def list_summaries(self) -> list[OrderSummary]:
         """All orders, most recently changed first."""
+        ...
+
+    def find_devices(self, text: str, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        """Devices in any order whose current value of one of these fields contains text (any case),
+        one match per device, most recently changed orders first."""
         ...
 
     def save(self, order: Order) -> None:

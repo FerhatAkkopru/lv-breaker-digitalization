@@ -45,7 +45,7 @@ from app.core.use_cases.read_next_photo import ReadNextPhoto
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.second_opinion import AskSecondOpinion
-from app.core.use_cases.view_orders import GetOrder, ListOrders
+from app.core.use_cases.view_orders import GetOrder, ListOrders, SearchDevices
 from app.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -66,6 +66,7 @@ def build_services(settings: Settings) -> Services:
         photos=photos,
         list_orders=ListOrders(orders),
         get_order=GetOrder(orders),
+        search_devices=SearchDevices(orders),
         create_order=CreateOrder(orders),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),

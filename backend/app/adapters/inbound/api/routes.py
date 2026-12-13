@@ -84,6 +84,14 @@ def create_order(
     return _order(response, order)
 
 
+@router.get("/devices", tags=["devices"])
+def search_devices(
+    services: ServicesDep, user: CurrentUser, q: Annotated[str, Query(max_length=100)] = ""
+) -> list[schemas.DeviceMatchResponse]:
+    """Devices in every order whose ID number, MLFB or yellow label contains `q` (at least 3 characters)."""
+    return [schemas.device_match_response(match) for match in services.search_devices.execute(q)]
+
+
 @router.get("/orders/{order_no}", tags=["orders"])
 def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response: Response) -> schemas.OrderResponse:
     return _current(services, response, order_no)

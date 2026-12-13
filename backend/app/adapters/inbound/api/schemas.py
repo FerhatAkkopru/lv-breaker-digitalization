@@ -18,7 +18,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
-from app.core.ports.order_repository import OrderSummary
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
 class Request(BaseModel):
@@ -136,6 +136,22 @@ class OrderResponse(BaseModel):
 class CreatedDeviceResponse(BaseModel):
     id: UUID  # the new device, to upload its photos next
     order: OrderResponse
+
+
+class DeviceMatchResponse(BaseModel):
+    order_no: str
+    customer: str
+    panel_number: int
+    device_number: int
+    device_id: UUID
+    device_type: DeviceType
+    approved: bool
+    field: Literal["id_no", "mlfb", "yellow_label"]
+    value: str
+
+
+def device_match_response(match: DeviceMatch) -> DeviceMatchResponse:
+    return DeviceMatchResponse(**match.__dict__)
 
 
 class ErrorResponse(BaseModel):

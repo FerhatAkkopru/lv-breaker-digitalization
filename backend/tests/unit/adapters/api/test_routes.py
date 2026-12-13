@@ -33,7 +33,7 @@ from app.core.use_cases.manage_orders import (
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.second_opinion import AskSecondOpinion
-from app.core.use_cases.view_orders import GetOrder, ListOrders
+from app.core.use_cases.view_orders import GetOrder, ListOrders, SearchDevices
 from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 
 ORDER = "1234567890"
@@ -84,6 +84,7 @@ def client(tmp_path) -> Client:
         photos=photos,
         list_orders=ListOrders(orders),
         get_order=GetOrder(orders),
+        search_devices=SearchDevices(orders),
         create_order=CreateOrder(orders),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
@@ -464,3 +465,23 @@ def test_a_device_still_being_read_is_not_removed(client):
     assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
     refused = client.delete(f"/api/orders/{ORDER}/panels/1", headers=as_ali(uploaded.headers["ETag"]))
     assert (refused.status_code, refused.json()["error"]) == (409, "device_busy")
+
+
+# --- search ---------------------------------------------------------------------
+
+
+def test_a_device_is_found_by_part_of_its_id(client):
+    device_id, etag = order_with_device(client)
+    client.put(
+        f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no", json={"value": "OE/123456789012"}, headers=as_ali(etag)
+    )
+
+    found = client.get("/api/devices", params={"q": "456789"}, headers=ALI)
+    assert found.status_code == 200
+    assert found.json() == [{
+        "order_no": ORDER, "customer": "Test customer", "panel_number": 1, "device_number": 1,
+        "device_id": device_id, "device_type": "circuit_breaker", "approved": False,
+        "field": "id_no", "value": "OE/123456789012",
+    }]
+    assert client.get("/api/devices", params={"q": "45"}, headers=ALI).json() == []  # too short
+    assert client.get("/api/devices", params={"q": "456789"}).status_code == 401

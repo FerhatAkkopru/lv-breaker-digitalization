@@ -20,7 +20,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
 from app.core.domain.errors import ConcurrentModification
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
-from app.core.ports.order_repository import OrderSummary
+from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
 class SqlOrderRepository:
@@ -122,6 +122,43 @@ class SqlOrderRepository:
                 )
                 for row in conn.execute(query)
             ]
+
+    def find_devices(self, text: str, fields_to_search: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        # LIKE wildcards in the text are searched for as they are, never as wildcards.
+        pattern = "%" + text.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = (
+            select(
+                orders.c.order_no,
+                orders.c.customer,
+                panels.c.number,
+                devices.c.position,
+                devices.c.id,
+                devices.c.device_type,
+                devices.c.status,
+                fields.c.name,
+                fields.c.value,
+            )
+            .select_from(fields.join(devices).join(panels).join(orders))
+            .where(fields.c.name.in_(fields_to_search), func.upper(fields.c.value).like(pattern, escape="\\"))
+            .order_by(orders.c.updated_at.desc(), panels.c.number, devices.c.position, fields.c.name)
+            .limit(limit * len(fields_to_search))  # one device can match on several fields
+        )
+        matches: dict[UUID, DeviceMatch] = {}
+        with self._engine.connect() as conn:
+            for row in conn.execute(query):
+                if row.id not in matches:
+                    matches[row.id] = DeviceMatch(
+                        order_no=row.order_no,
+                        customer=row.customer,
+                        panel_number=row.number,
+                        device_number=row.position + 1,
+                        device_id=row.id,
+                        device_type=row.device_type,
+                        approved=row.status == DeviceStatus.APPROVED.value,
+                        field=row.name,
+                        value=row.value,
+                    )
+        return list(matches.values())[:limit]
 
     # --- save -------------------------------------------------------------
 

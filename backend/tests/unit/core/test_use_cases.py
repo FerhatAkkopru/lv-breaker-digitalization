@@ -20,6 +20,7 @@ from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, M
 from app.core.use_cases.device_photos import AddDevicePhotos
 from app.core.use_cases.read_photo import ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
+from app.core.use_cases.view_orders import SearchDevices
 from tests.unit.core.fakes import (
     FakeOcrReader,
     FakeVisionReader,
@@ -193,3 +194,18 @@ def test_llm_reading_on_a_crop_points_to_the_same_region(orders, storage):
 
     llm_reading = next(r for r in device.fields["id_no"].readings if r.source is Source.LLM)
     assert llm_reading.box == ID_BOX
+
+
+# --- search ----------------------------------------------------------------
+
+
+def test_search_needs_three_characters_and_looks_only_at_current_values():
+    orders = InMemoryOrderRepository()
+    CreateOrder(orders).execute(ORDER_NO, user="ali")
+    AddPanel(orders).execute(ORDER_NO, 2, user="ali")
+    device_id = AddDevice(orders).execute(ORDER_NO, 2, DeviceType.CIRCUIT_BREAKER, user="ali")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "mlfb", VALUES["mlfb"], user="ali")
+
+    (match,) = SearchDevices(orders).execute(" 3wa1234 ")
+    assert (match.panel_number, match.device_number, match.field) == (2, 1, "mlfb")
+    assert SearchDevices(orders).execute("3w") == []

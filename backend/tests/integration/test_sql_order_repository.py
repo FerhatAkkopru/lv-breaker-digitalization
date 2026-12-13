@@ -176,3 +176,14 @@ def test_list_summaries_puts_the_latest_change_first(repository):
     repository.save(order)
 
     assert [s.order_no for s in repository.list_summaries()] == [ORDER_NO, "1111111111"]
+
+
+def test_devices_are_found_by_part_of_a_value_in_any_case(repository):
+    repository.save(full_order())
+
+    found = repository.find_devices("abc0", ("id_no", "mlfb", "yellow_label"), 20)
+    assert [(m.panel_number, m.device_number, m.field, m.value, m.approved) for m in found] == [
+        (2, 1, "yellow_label", "-QA1 / -ABC02", True)
+    ]
+    assert repository.find_devices("%", ("id_no",), 20) == []  # a wildcard is searched for as it is
+    assert len(repository.find_devices("OE/", ("id_no", "mlfb"), 20)) == 2  # one match per device
