@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { iconPen, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
+import { iconPen, iconPlus, iconSearch, iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxIconButton, IxSpinner } from '@siemens/ix-react'
 import type { Device, DeviceType, Order, OrderDetails } from '../api/client'
 import ChangeError from '../common/ChangeError'
@@ -131,6 +131,14 @@ export default function OrderPage() {
           data && (
             <>
               <ReportMenu order={data} onError={setReportError} />
+              {/* every device of the order with its values, narrowed by panel and type there (brief 4.5) */}
+              <IxIconButton
+                icon={iconSearch}
+                variant="subtle-tertiary"
+                aria-label="List all devices of this order"
+                title="List all devices with their values"
+                onClick={() => navigate(`/search?order=${encodeURIComponent(orderNo)}`)}
+              />
               {!addingPanel && (
                 <IxButton icon={iconPlus} variant="secondary" onClick={() => setAddingPanel(true)}>
                   Panel

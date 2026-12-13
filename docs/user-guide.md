@@ -20,7 +20,7 @@ one of **its panels** (the list holds that order's panels only: every order has 
 characters on, devices by ID number, MLFB, serial number or yellow label, in every order or in the chosen
 one, e.g. `789012` finds the breaker with ID `OE/123456789012` and tells you its order, panel and position;
 the value the text was found in is marked. The search stays in the address, so **Back** from a device
-returns to the same results.
+returns to the same results. The magnifier on an order's page opens it with that order chosen.
 
 **New order** asks for the 10-digit order number, the customer and the cubicle type. **Read from photo** fills
 in the order number and the **First panel** from a photo of the panel label (a few seconds; the photo is not

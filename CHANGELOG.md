@@ -5,33 +5,38 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
-## [Unreleased]
+## [0.12.0] - 2026-12-14
 
 ### Added
-- `OCR_DETECTION_MAX_SIDE`: photos are scaled to 1280 px for text detection, most of the reading time; reading
-  is 23–31% faster with the same results on all three device types (`0` scans at full size)
-- Reading rules for the panel label (3.1): the order number (10 digits, 7024… so far; also under "Order Number"
-  on a device label) and the panel number after "TEK H. PANO", with the same turning and look-alike fixes as
-  device labels; a sample panel label with made-up values (`docs/images/sample-panel-label.jpg`, drawn by
-  `experiments/samples/make_panel_label.py`) as the brief asks
-- **Read from photo** in the new order and new panel forms fills in the order and panel number from a panel
-  label photo (a new order starts with the panel of its label), marks doubtful numbers, warns when the label is of another order; the history notes a number
-  kept as read
-- Sample panel labels for the test scenarios: one order with four panels (one photographed sideways) and a
-  panel of another order (`make_panel_label.py --set`, made-up values)
+- **Order and panel number from a photo** (brief 3.1): **Read from photo** in the new order and new panel
+  forms reads a panel label (the order number, 10 digits, 7024… so far; the panel number after "TEK H. PANO")
+  and fills the form in; a new order starts with the panel of its label. Doubtful numbers are marked, a label
+  of another order is warned about, the history notes a number kept as read, and the photo is not stored
+- `POST /api/panel-labels/read`, read while the request waits with OCR models the API loads when it starts
+- Sample panel labels with made-up values, as the brief asks: `docs/images/sample-panel-label.jpg`, and for the
+  test scenarios one order with four panels (one photographed sideways) and a panel of another order
+  (`experiments/samples/make_panel_label.py [--set]`)
 - **Search** page in the left menu (brief 4.5), down the hierarchy of 4.4: an order lists all its panels'
   devices with their values, then one of its panels and a device type narrow them down; text finds orders,
   and devices by ID, MLFB, serial number or yellow label in every order or the chosen one, the matched value
-  marked. The criteria stay in the address; the Orders page keeps a plain filter of its list
+  marked. The criteria stay in the address. The order page links to the list of all its devices
+- `GET /api/devices` takes `order_no`, `panel` and `device_type` besides `q`, and answers with each device's
+  values
 - A photo waiting in the upload tray can be shown large, to see which way it is up before turning it
-- `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
-  the person asked) while the request waits, with OCR models the API loads in the background when it starts;
-  nothing is stored. A sideways label is read again turned only the way a number found already shows. The panel number
-  after a full-width colon ("：3", as the OCR often reads it) is found too, and its confidence is that of
-  its digits read again alone (0.79 → 1.0 on the sample labels), not of the colon before them, each value says whether it was read reliably
-- The evaluation script tries another confidence threshold with `--threshold`
-- The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
-  found where none is expected, and tries a detection size with `--detection-max-side`
+- `OCR_DETECTION_MAX_SIDE`: photos are scaled to 1280 px for text detection; reading is 23–31% faster with the
+  same results on all three device types (`0` scans at full size)
+- The evaluation script reads the breakers' CSV labels, counts values found where none is expected, and tries a
+  detection size (`--detection-max-side`) and a confidence threshold (`--threshold`)
+
+### Changed
+- A sideways label is read again turned only the way a value found already shows, not both ways: a sideways
+  label photo 21 s → 6–13 s
+- The panel number's confidence is that of its digits read again alone, not of the colon before them (0.79 →
+  1.0 on the sample labels); a full-width colon ("：3", as the OCR often reads it) is accepted
+- The Orders page filters its own list only; devices are found on the Search page
+
+### Fixed
+- The sample images under `docs/images` were ignored by `*.jpg` and never committed
 
 ## [0.11.0] - 2026-12-13
 
