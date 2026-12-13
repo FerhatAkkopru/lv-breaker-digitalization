@@ -20,13 +20,14 @@ from collections.abc import Callable
 import cv2
 import numpy as np
 
-from app.adapters.outbound.ocr import field_rules
-from app.adapters.outbound.ocr.label_text import Box, Line
+from app.adapters.outbound.ocr import field_rules, panel_label_fields
+from app.adapters.outbound.ocr.label_text import Box, Extraction, Line
 from app.core.domain.device_types import DEVICE_TYPES, DeviceType
 from app.core.domain.errors import InvalidPhoto
 from app.core.ports.ocr_reader import DetectedField
 
 TextRecognizer = Callable[[np.ndarray], list[Line]]
+Extract = Callable[[list[Line]], dict[str, Extraction | None]]  # the fields one set of rules finds among the lines
 
 
 DEFAULT_DETECTION_MODEL = "PP-OCRv6_medium_det"  # the models measured in the experiment
@@ -118,16 +119,22 @@ class PaddleOcrReader:
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         if not field_rules.has_rules(device_type):
             return []  # nothing to look for: every field of this type goes to a person
+        wanted = len(DEVICE_TYPES[device_type].fields)
+        return self._read_fields(image, lambda lines: field_rules.extract(device_type, lines), wanted)
 
+    def read_panel_label(self, image: bytes) -> list[DetectedField]:
+        """The order number and the panel number on a panel's label (or the order number on a device)."""
+        return self._read_fields(image, panel_label_fields.extract_panel_label, wanted=2)
+
+    def _read_fields(self, image: bytes, extract: Extract, wanted: int) -> list[DetectedField]:
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
         if pixels is None:
             raise InvalidPhoto("could not be decoded for OCR")
 
-        wanted = len(DEVICE_TYPES[device_type].fields)
-        turn, lines, found = 0, *self._read_turned(pixels, device_type, 0)
+        turn, lines, found = 0, *self._read_turned(pixels, extract, 0)
         if len(found) < wanted and _mostly_sideways(lines):
             for other in (1, 3):  # a quarter clockwise, then a quarter counter-clockwise
-                other_lines, other_found = self._read_turned(pixels, device_type, other)
+                other_lines, other_found = self._read_turned(pixels, extract, other)
                 if _better(other_found, found):
                     turn, found = other, other_found
                 if len(found) == wanted:
@@ -149,11 +156,11 @@ class PaddleOcrReader:
             )
         return detected
 
-    def _read_turned(self, pixels: np.ndarray, device_type: DeviceType, turn: int) -> tuple[list[Line], dict]:
+    def _read_turned(self, pixels: np.ndarray, extract: Extract, turn: int) -> tuple[list[Line], dict]:
         turned = pixels if turn == 0 else cv2.rotate(pixels, ROTATIONS[turn])
         with self._lock:
             lines = self._ensure_recognizer()(turned)
-        found = {name: x for name, x in field_rules.extract(device_type, lines).items() if x is not None}
+        found = {name: x for name, x in extract(lines).items() if x is not None}
         return lines, found
 
     def _padded(self, pixels: np.ndarray, box: Box) -> Box | None:

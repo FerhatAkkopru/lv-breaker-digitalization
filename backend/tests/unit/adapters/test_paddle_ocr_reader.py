@@ -179,3 +179,12 @@ def test_a_detection_size_is_passed_to_paddleocr_only_when_set(monkeypatch):
     PaddleTextRecognizer(detection_max_side=1280)
     assert RecordingPaddleOCR.options["text_det_limit_type"] == "max"
     assert RecordingPaddleOCR.options["text_det_limit_side_len"] == 1280
+
+
+def test_a_panel_label_is_read_with_its_own_rules():
+    lines = [Line("7024012345", 0.99, (10, 10, 200, 40)), Line("TEK H. PANO : 12", 0.98, (10, 60, 300, 90))]
+
+    found = {f.name: f for f in PaddleOcrReader(FakeRecognizer(lines), crop_padding=0).read_panel_label(photo())}
+
+    assert (found["order_no"].value, found["panel_number"].value) == ("7024012345", "12")
+    assert found["panel_number"].box == (10, 60, 300, 90)

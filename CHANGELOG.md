@@ -10,6 +10,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 ### Added
 - `OCR_DETECTION_MAX_SIDE`: photos are scaled to 1280 px for text detection, most of the reading time; reading
   is 23–31% faster with the same results on all three device types (`0` scans at full size)
+- Reading rules for the panel label (3.1): the order number (10 digits, 7024… so far; also under "Order Number"
+  on a device label) and the panel number after "TEK H. PANO", with the same turning and look-alike fixes as
+  device labels; a sample panel label with made-up values (`docs/images/sample-panel-label.jpg`, drawn by
+  `experiments/samples/make_panel_label.py`) as the brief asks
 - The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
   found where none is expected, and tries a detection size with `--detection-max-side`
 
