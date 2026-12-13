@@ -28,3 +28,6 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# sample images drawn with made-up values; real photos stay in data/
+!docs/images/**/*.jpg

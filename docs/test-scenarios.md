@@ -43,6 +43,19 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 2.12 | In order `1234567890` **+ Panel** → **Read from photo**, same photo | Warning: the label is of order 7024012345 | |
 | 2.13 | **Read from photo** with a photo of a breaker | "No order or panel number could be read"; the fields stay as they were | |
 
+One order with several panels, and several devices in one panel (brief 3.3 and 3.4: each device its own
+record). The labels are in `docs/images/panel-labels/`, drawn with made-up values
+(`python experiments/samples/make_panel_label.py --set`).
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 2.14 | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Create order** | Order `7024012345` | |
+| 2.15 | **+ Panel** → **Read from photo** with `7024012345-panel-1.jpg`, `-2`, `-3`, one after the other | Panels 1, 2 and 3; history: "added panel N: number read from a photo of the panel label" | |
+| 2.16 | **+ Panel** → **Read from photo** with `7024012345-panel-4-sideways.jpg` | Panel 4, read although the label lies on its side (it may take one more read, ~6–14 s) | |
+| 2.17 | **+ Panel** → **Read from photo** with `7024054321-panel-1.jpg` | Warning: the label is of order 7024054321; panel 1 is not added twice | |
+| 2.18 | Panel 1: **Add current transformer** twice and **Add voltage transformer** once; panel 2: **Add circuit breaker** twice | *Current transformer 1* and *2*, *Voltage transformer 1*, *Circuit breaker 1* and *2*: each with its own photos, values and approval | |
+| 2.19 | Report of the order (Excel and PDF) | Every device on its own line under its panel | |
+
 ## 3. Photos and reading
 
 | # | Do | Expect | ✓ |
