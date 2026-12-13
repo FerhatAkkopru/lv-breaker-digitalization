@@ -61,13 +61,17 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # The API. Uploads only store and queue photos, so it stays fast while the worker reads.
+  # The API. Uploads only store and queue photos, so it stays fast while the worker reads. It reads one
+  # kind of photo itself, a panel label to fill in a form, with OCR models it loads when it starts.
   backend:
     <<: *backend-image
     environment:
       <<: *llm
       DATABASE_URL: *database-url
       DEMO_USERS: ${DEMO_USERS:-ali,ayse}
+      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-}
+      OCR_DETECTION_MAX_SIDE: ${OCR_DETECTION_MAX_SIDE:-}
+      OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}
       # Empty means "use the default in app/settings.py".
       PHOTO_MAX_MB: ${PHOTO_MAX_MB:-}
       PHOTO_MAX_SIDE: ${PHOTO_MAX_SIDE:-}
@@ -91,6 +95,7 @@ services:
       <<: *llm
       DATABASE_URL: *database-url
       OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-}
+      OCR_DETECTION_MAX_SIDE: ${OCR_DETECTION_MAX_SIDE:-}
       OCR_ENABLE_MKLDNN: ${OCR_ENABLE_MKLDNN:-}
       READING_IDLE_SECONDS: ${READING_IDLE_SECONDS:-}
       READING_LEASE_MINUTES: ${READING_LEASE_MINUTES:-}

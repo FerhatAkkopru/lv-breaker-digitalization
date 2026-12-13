@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+### Added
+- CI/CD with GitHub Actions: on every pull request the backend tests with PostgreSQL, the migrations up and
+  down, frontend lint and build, a dependency audit and both Docker images; on a version tag the images on
+  ghcr.io and the GitHub release from this file. Dependabot for actions, uv, npm and base images
+- `make check`: the backend tests and the frontend lint and build, as CI runs them
+
+### Fixed
+- The API container now gets `OCR_CONFIDENCE_THRESHOLD`, `OCR_DETECTION_MAX_SIDE` and `OCR_ENABLE_MKLDNN`, as it
+  reads panel labels since 0.12.0; the worker gets `OCR_DETECTION_MAX_SIDE` too
+
 ## [0.12.0] - 2026-12-14
 
 ### Added

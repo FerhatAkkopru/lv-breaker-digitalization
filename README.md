@@ -272,6 +272,7 @@ confirm it with a warning.
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
 │   ├── easyocr/        # same for EasyOCR (separate env, both ship OpenCV)
 │   └── evaluation/     # field extraction rules, tests, scoring against hand-written labels
+├── .github/            # CI on every pull request, images and release on a version tag, Dependabot
 ├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API, the worker and the screens, localhost only
 ├── Makefile            # shortcuts for running, local development, migrations and backups
 ├── .env.example
@@ -414,6 +415,21 @@ A smoke test runs the real PaddleOCR on one photo of your own (it stays in the g
 ```bash
 cd backend && OCR_SAMPLE_PHOTO=../data/raw/circuit_breaker/<photo>.jpeg uv run pytest -s tests/integration/test_paddle_ocr_smoke.py
 ```
+
+`make check` runs the backend tests and the frontend lint and build in one go, as CI does.
+
+## CI/CD
+
+GitHub Actions, in `.github/workflows/`; no secret has to be set up.
+
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | every pull request and push to `main` | **backend**: `uv sync --locked`, all tests with the integration tests against a throwaway PostgreSQL 18, every migration up, down to nothing, up again and `alembic check`; **frontend**: `npm ci`, oxlint, type-check and build; **audit**: pip-audit and `npm audit` on what ships; **images**: both Docker images build |
+| `release.yml` | a version tag `v*.*.*` | publishes `ghcr.io/<owner>/lv-backend` and `lv-frontend` with the version and `latest`, then the GitHub release with that version's notes from `CHANGELOG.md` (skipped when the release was made by hand) |
+| `dependabot.yml` | weekly | pull requests for outdated GitHub Actions, uv and npm packages (the Siemens iX ones together) and base images; CI checks each |
+
+A release is then: notes under `## [x.y.z] - date` in `CHANGELOG.md`, the version in `backend/app/version.py`,
+merge, then `git tag -a vx.y.z -m "..." && git push origin vx.y.z`.
 
 ## Running the OCR experiments
 
