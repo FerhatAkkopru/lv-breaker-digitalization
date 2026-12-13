@@ -12,7 +12,7 @@ TO           ?= -1
 N            ?= 2
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs workers dev-api dev-worker dev-ui db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations audit
+.PHONY: help up down logs workers dev-api dev-worker dev-ui check db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations audit
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
@@ -42,6 +42,10 @@ dev-worker: ## Run the reading worker here (native OCR)
 
 dev-ui: ## Run the screens on http://localhost:5173
 	cd frontend && npm run dev
+
+check: ## What CI checks on every pull request: backend tests (TEST_DATABASE_URL from .env), frontend lint and build
+	cd backend && uv run --env-file ../.env pytest -q
+	cd frontend && npm run lint && npm run build
 
 db-status: ## Show the revision the database is at
 	$(COMPOSE) run --rm migrate alembic current
