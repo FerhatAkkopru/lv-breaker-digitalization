@@ -32,6 +32,7 @@ from app.core.use_cases.manage_orders import (
     RemoveDevice,
     RemovePanel,
 )
+from app.core.use_cases.read_panel_label import ReadPanelLabel
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
@@ -41,6 +42,19 @@ from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 ORDER = "1234567890"
 ALI = {"Authorization": "Demo ali"}
 AYSE = {"Authorization": "Demo ayse"}
+
+
+class PanelLabelStandIn:
+    """Reads a panel label: the order number surely, the panel number not quite; remembers the photo's size."""
+
+    size: tuple[int, int] | None = None
+
+    def read_panel_label(self, image: bytes) -> list[DetectedField]:
+        self.size = Image.open(BytesIO(image)).size
+        return [
+            DetectedField("order_no", "7024012345", 0.99, False, (0, 0, 100, 20)),
+            DetectedField("panel_number", "12", 0.90, False, (0, 40, 100, 60)),
+        ]
 
 
 class OcrStandIn:
@@ -104,9 +118,10 @@ def client(tmp_path) -> Client:
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
+        read_panel_label=ReadPanelLabel(PanelLabelStandIn(), photos),
     )
     client = Client(create_app(services))
-    client.orders, client.photos = orders, photos
+    client.orders, client.photos, client.services = orders, photos, services
     return client
 
 
@@ -395,6 +410,58 @@ def test_an_order_can_be_deleted(client):
     assert client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag)).status_code == 404
 
 
+def test_a_panel_label_photo_fills_in_the_order_and_panel_number_without_being_stored(client, tmp_path):
+    files = {"file": ("label.jpg", jpeg(), "image/jpeg")}
+
+    read = client.post("/api/panel-labels/read", files=files, data={"turn": "1"}, headers=ALI)
+
+    assert read.status_code == 200
+    assert read.json()["order_no"] == {"value": "7024012345", "confidence": 0.99, "corrected": False, "reliable": True}
+    assert (read.json()["panel_number"]["value"], read.json()["panel_number"]["reliable"]) == ("12", False)
+    assert client.services.read_panel_label._reader.size == (150, 200)  # the 200x150 photo turned a quarter
+    assert list(tmp_path.iterdir()) == []  # not stored
+    assert client.post("/api/panel-labels/read", files=files).status_code == 401  # signed in only
+
+
+def test_the_history_says_when_a_number_was_kept_as_read_from_a_panel_label(client):
+    created = client.post("/api/orders", json={"order_no": ORDER, "from_label_photo": True}, headers=ALI)
+    with_panel = client.post(
+        f"/api/orders/{ORDER}/panels",
+        json={"number": 12, "from_label_photo": True},
+        headers=as_ali(created.headers["ETag"]),
+    )
+    client.post(f"/api/orders/{ORDER}/panels", json={"number": 13}, headers=as_ali(with_panel.headers["ETag"]))
+
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI).json()
+
+    details = {(entry["action"], entry.get("panel_number")): entry["detail"] for entry in history}
+    read = "number read from a photo of the panel label"
+    assert details == {("order_created", None): read, ("panel_added", 12): read, ("panel_added", 13): None}
+
+
+def test_an_order_is_created_with_the_panel_of_the_label_it_was_read_from(client):
+    created = client.post(
+        "/api/orders",
+        json={"order_no": ORDER, "from_label_photo": True, "first_panel": 2, "first_panel_from_label_photo": True},
+        headers=ALI,
+    )
+
+    assert created.status_code == 201
+    assert [panel["number"] for panel in created.json()["panels"]] == [2]
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI).json()
+    assert ("panel_added", 2, "number read from a photo of the panel label") in {
+        (entry["action"], entry.get("panel_number"), entry["detail"]) for entry in history
+    }
+
+
+def test_without_ocr_the_api_says_it_does_not_read_panel_labels(client):
+    no_ocr = Client(create_app(replace(client.services, read_panel_label=None)))
+
+    read = no_ocr.post("/api/panel-labels/read", files={"file": ("l.jpg", jpeg(), "image/jpeg")}, headers=ALI)
+
+    assert (read.status_code, read.json()["error"]) == (503, "panel_label_reading_off")
+
+
 def test_a_decision_on_a_field_can_be_taken_back(client):
     device_id, etag = order_with_device(client)
     url = f"/api/orders/{ORDER}/devices/{device_id}/fields/id_no"
@@ -544,9 +611,26 @@ def test_a_device_is_found_by_part_of_its_id(client):
         "order_no": ORDER, "customer": "Test customer", "panel_number": 1, "device_number": 1,
         "device_id": device_id, "device_type": "circuit_breaker", "approved": False,
         "field": "id_no", "value": "OE/123456789012",
+        "values": [{"name": "id_no", "label": "ID number", "value": "OE/123456789012"}],
     }]
     assert client.get("/api/devices", params={"q": "45"}, headers=ALI).json() == []  # too short
     assert client.get("/api/devices", params={"q": "456789"}).status_code == 401
+
+
+def test_devices_are_listed_by_order_panel_and_type(client):
+    device_id, etag = order_with_device(client)  # a circuit breaker in panel 1
+
+    def found(**params) -> list[str]:
+        return [match["device_id"] for match in client.get("/api/devices", params=params, headers=ALI).json()]
+
+    assert found(order_no=ORDER, panel=1, device_type="circuit_breaker") == [device_id]
+    assert found(order_no=ORDER) == [device_id]  # every device of the order
+    assert found(order_no=ORDER[-4:]) == []  # the order is chosen, not searched for
+    assert found(panel=2) == []
+    assert found(device_type="voltage_transformer") == []
+    assert found() == []  # no criterion: nothing, not every device
+    assert client.get("/api/devices", params={"device_type": "toaster"}, headers=ALI).status_code == 422
+
 
 
 # --- history --------------------------------------------------------------------

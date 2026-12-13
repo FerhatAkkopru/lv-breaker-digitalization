@@ -68,9 +68,11 @@ export interface paths {
         };
         /**
          * Search Devices
-         * @description Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+         * @description Devices in every order that fit all the criteria given, each with its current values (brief 4.5).
          *
-         *     `q` needs 3 characters at least; shorter text finds nothing.
+         *     `q` needs 3 characters at least; shorter text finds nothing. With no criterion at all, nothing is found.
+         *     At most 200, most recently changed orders first, then by panel and position. With only `order_no`, every
+         *     device of that order: its panels and their devices with their values.
          */
         get: operations["search_devices_api_devices_get"];
         put?: never;
@@ -107,6 +109,29 @@ export interface paths {
          * @description Correct the customer or the cubicle type. The order number cannot change: delete the order instead.
          */
         patch: operations["edit_order_api_orders__order_no__patch"];
+        trace?: never;
+    };
+    "/api/panel-labels/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Panel Label
+         * @description Read the order number and the panel number from a panel's label, to fill in a form; nothing is stored.
+         *
+         *     Each value says whether it was read reliably; the others are for a person to check. Takes a few seconds:
+         *     the photo is read while the request waits (the first one also loads the OCR models).
+         */
+        post: operations["read_panel_label_api_panel_labels_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/orders/{order_no}/history": {
@@ -453,6 +478,26 @@ export interface components {
         AddPanelRequest: {
             /** Number */
             number: number;
+            /**
+             * From Label Photo
+             * @default false
+             */
+            from_label_photo: boolean;
+        };
+        /** Body_read_panel_label_api_panel_labels_read_post */
+        Body_read_panel_label_api_panel_labels_read_post: {
+            /**
+             * File
+             * Format: binary
+             * @description one photo of a panel's label
+             */
+            file: string;
+            /**
+             * Turn
+             * @description quarter turns clockwise to stand it upright
+             * @default 0
+             */
+            turn: number;
         };
         /** Body_upload_photos_api_orders__order_no__devices__device_id__photos_post */
         Body_upload_photos_api_orders__order_no__devices__device_id__photos_post: {
@@ -491,6 +536,18 @@ export interface components {
              * @default
              */
             cubicle_type: string;
+            /**
+             * From Label Photo
+             * @default false
+             */
+            from_label_photo: boolean;
+            /** First Panel */
+            first_panel?: number | null;
+            /**
+             * First Panel From Label Photo
+             * @default false
+             */
+            first_panel_from_label_photo: boolean;
         };
         /** CreatedDeviceResponse */
         CreatedDeviceResponse: {
@@ -520,9 +577,11 @@ export interface components {
             /** Approved */
             approved: boolean;
             /** Field */
-            field: string;
+            field: string | null;
             /** Value */
-            value: string;
+            value: string | null;
+            /** Values */
+            values: components["schemas"]["DeviceValueResponse"][];
         };
         /** DeviceResponse */
         DeviceResponse: {
@@ -557,6 +616,15 @@ export interface components {
          * @enum {string}
          */
         DeviceType: "circuit_breaker" | "current_transformer" | "voltage_transformer";
+        /** DeviceValueResponse */
+        DeviceValueResponse: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** DeviceWarningResponse */
         DeviceWarningResponse: {
             /**
@@ -630,6 +698,17 @@ export interface components {
             /** Detail */
             detail: string | null;
         };
+        /** LabelValueResponse */
+        LabelValueResponse: {
+            /** Value */
+            value: string;
+            /** Confidence */
+            confidence: number;
+            /** Corrected */
+            corrected: boolean;
+            /** Reliable */
+            reliable: boolean;
+        };
         /** MeResponse */
         MeResponse: {
             /** Name */
@@ -674,6 +753,14 @@ export interface components {
             last_changed_by: string | null;
             /** Last Changed At */
             last_changed_at: string | null;
+        };
+        /**
+         * PanelLabelResponse
+         * @description What a panel's label says; null where nothing fitting was read. Nothing is stored.
+         */
+        PanelLabelResponse: {
+            order_no: components["schemas"]["LabelValueResponse"] | null;
+            panel_number: components["schemas"]["LabelValueResponse"] | null;
         };
         /** PanelResponse */
         PanelResponse: {
@@ -898,7 +985,13 @@ export interface operations {
     search_devices_api_devices_get: {
         parameters: {
             query?: {
+                /** @description in the ID number, MLFB, serial number or yellow label */
                 q?: string;
+                /** @description this order only */
+                order_no?: string;
+                /** @description the panel number, best with order_no */
+                panel?: number | null;
+                device_type?: components["schemas"]["DeviceType"] | null;
             };
             header?: never;
             path?: never;
@@ -1039,6 +1132,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_panel_label_api_panel_labels_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_read_panel_label_api_panel_labels_read_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelLabelResponse"];
                 };
             };
             /** @description Invalid request or value */

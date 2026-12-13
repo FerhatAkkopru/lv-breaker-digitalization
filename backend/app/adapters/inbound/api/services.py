@@ -20,6 +20,7 @@ from app.core.use_cases.manage_orders import (
     RemoveDevice,
     RemovePanel,
 )
+from app.core.use_cases.read_panel_label import ReadPanelLabel
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
 from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
@@ -50,5 +51,6 @@ class Services:
     reopen_device: ReopenDevice
     make_report: MakeReport
     ask_second_opinion: AskSecondOpinion | None = None  # None: no LLM configured (LLM_MODEL is empty)
+    read_panel_label: ReadPanelLabel | None = None  # None: no OCR in this API (tests); the route answers 503
     photos_per_upload: int = 5
     photo_max_bytes: int = 40 * 1024 * 1024

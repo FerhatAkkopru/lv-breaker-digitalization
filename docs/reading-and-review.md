@@ -95,6 +95,18 @@ to **needs review**; when no other reading is left, the old value is offered in 
 label and save again. The history line of the removal names these fields. Typed values and "not on the label"
 are a person's own words, not a reading, so they stay.
 
+## The panel label
+
+A photo of the panel label (SIVACON: order number top left, *TEK H. PANO* the panel number) fills in the
+order and panel forms. The API reads it while the person waits, with the same rules for turning and
+look-alike characters; the photo is not stored. Each number is either read surely (same threshold as device
+fields, nothing changed) or marked for the person to compare with the label. The order number must have 10
+digits; next to *ORDER NUMBER* / *SİPARİŞ* or starting with 7024 it wins over other 10-digit numbers. The
+panel number is the value right of *TEK H. PANO*. The OCR gives one confidence per line, and a one-digit
+number shares its line with the colon before it (": 3" read as "：3", 0.79 for the doubtful colon), so its
+digits are cut out and read again alone; their confidence counts only if they read as the same number. The form stays the review: what is
+saved is what the person kept, and the history says when that was the number as read.
+
 ## Second opinion from a vision LLM
 
 After a device's last photo is read, every field still in doubt that OCR did find is sent to a vision LLM
@@ -140,5 +152,6 @@ a decision the next open field opens. When no field is open and no photo is bein
 |---|---|
 | OCR comparison (15 photos, 33 fields, hand-labelled) | PaddleOCR 32 right, 0 wrong; EasyOCR 21 right, 2 wrong, 10 missed |
 | Transformers (6 photos: 5 current transformers of two makers, 1 voltage transformer; 17 fields hand-labelled) | 17 right, 0 wrong (field present or rightly absent); all found values sure. The voltage transformer was read turned a quarter |
+| Detection at 1280 px instead of full size (all labelled photos, Apple Silicon) | the same results for all three types; per photo 6.5 → 5.0 s (breaker), 7.6 → 5.6 s (current transformer), 11.6 → 8.0 s (voltage transformer, read turned) |
 | Reading time (Apple Silicon, one worker) | 4.7–8.7 s per photo; five photos in about 35 s |
 | LLM second opinion (qwen3-vl:4b-instruct on Ollama) | about 6 s per field |

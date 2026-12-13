@@ -1,6 +1,6 @@
 """Port: saves and loads orders with their panels and devices."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -24,8 +24,22 @@ class OrderSummary:
 
 
 @dataclass(frozen=True)
+class DeviceQuery:
+    """Which devices to find, over all orders; every part given must hold."""
+
+    text: str = ""  # contained in one of the searchable fields (any case); "" for any
+    order_no: str = ""  # this order only; "" for any (a panel number means something only within its order)
+    panel_number: int | None = None
+    device_type: str | None = None  # a DeviceType value
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.text or self.order_no or self.panel_number is not None or self.device_type)
+
+
+@dataclass(frozen=True)
 class DeviceMatch:
-    """A device whose ID number, MLFB or yellow label contains the searched text."""
+    """A device found by a search, with where it is and what it says."""
 
     order_no: str
     customer: str
@@ -34,8 +48,9 @@ class DeviceMatch:
     device_id: UUID
     device_type: str
     approved: bool
-    field: str  # where the text was found: one of the searchable fields, e.g. id_no
-    value: str
+    field: str | None  # where the text was found: one of the searchable fields, e.g. id_no; None without text
+    value: str | None
+    values: dict[str, str] = field(default_factory=dict)  # the device's current values, field by field
 
 
 class OrderRepository(Protocol):
@@ -45,9 +60,9 @@ class OrderRepository(Protocol):
         """All orders, most recently changed first."""
         ...
 
-    def find_devices(self, text: str, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
-        """Devices in any order whose current value of one of these fields contains text (any case),
-        one match per device, most recently changed orders first."""
+    def find_devices(self, query: DeviceQuery, fields: tuple[str, ...], limit: int) -> list[DeviceMatch]:
+        """Devices in any order that fit the query, the text looked for in these fields; one match per
+        device, most recently changed orders first, then by panel and position."""
         ...
 
     def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:

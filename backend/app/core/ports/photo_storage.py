@@ -16,6 +16,11 @@ class PhotoStorage(Protocol):
         """
         ...
 
+    def cleaned(self, data: bytes, turn: int = 0) -> bytes:
+        """The image as save() would store it (checked, upright, turned, no metadata), without storing it,
+        e.g. a panel label that is only read. Raises InvalidPhoto as save() does."""
+        ...
+
     def load(self, stored_name: str) -> bytes:
         """Return the stored (cleaned) image. Raises PhotoNotFound for an unknown or malformed name."""
         ...

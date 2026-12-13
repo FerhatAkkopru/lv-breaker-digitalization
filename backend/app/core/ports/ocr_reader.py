@@ -21,3 +21,10 @@ class OcrReader(Protocol):
     def read(self, image: bytes, device_type: DeviceType) -> list[DetectedField]:
         """Return the fields found on the photo. Fields that were not found are simply absent."""
         ...
+
+
+class PanelLabelReader(Protocol):
+    def read_panel_label(self, image: bytes) -> list[DetectedField]:
+        """Return the order number ("order_no") and the panel number ("panel_number") found on the photo of a
+        panel's label; either is absent when it was not found."""
+        ...

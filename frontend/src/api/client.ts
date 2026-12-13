@@ -24,7 +24,10 @@ export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
 export type DeviceWarning = Schemas['DeviceWarningResponse']
 export type DeviceMatch = Schemas['DeviceMatchResponse']
+export type DeviceCriteria = { text: string; orderNo?: string; panel?: number; deviceType?: DeviceType }
 export type HistoryEntry = Schemas['HistoryEntryResponse']
+export type PanelLabel = Schemas['PanelLabelResponse']
+export type LabelValue = Schemas['LabelValueResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
 type ConfirmField = Schemas['ConfirmFieldRequest']
 
@@ -111,8 +114,15 @@ export function createApi(user: string) {
     listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
 
     /** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text (3 characters at least). */
-    searchDevices: async (text: string) =>
-      (await request<DeviceMatch[]>('GET', `/api/devices?q=${encodeURIComponent(text)}`)).data,
+    /** Devices in every order that fit all the criteria given (text from 3 characters on), with their values. */
+    searchDevices: async (criteria: DeviceCriteria) => {
+      const params = new URLSearchParams()
+      if (criteria.text) params.set('q', criteria.text)
+      if (criteria.orderNo) params.set('order_no', criteria.orderNo)
+      if (criteria.panel !== undefined) params.set('panel', String(criteria.panel))
+      if (criteria.deviceType) params.set('device_type', criteria.deviceType)
+      return (await request<DeviceMatch[]>('GET', `/api/devices?${params}`)).data
+    },
 
     /** Who did what in an order, newest first; one device's lines only when deviceId is given. */
     history: async (orderNo: string, deviceId?: string) =>
@@ -131,8 +141,19 @@ export function createApi(user: string) {
     // Every change below sends the ETag of the order the user is looking at and gets the whole,
     // updated order back with its new ETag.
 
-    addPanel: (orderNo: string, etag: string, number: number) =>
-      request<Order>('POST', `${orderPath(orderNo)}/panels`, { body: { number }, ifMatch: etag }),
+    /** fromLabelPhoto: the number is the one read from a panel label photo, so the history says so. */
+    addPanel: (orderNo: string, etag: string, number: number, fromLabelPhoto = false) =>
+      request<Order>('POST', `${orderPath(orderNo)}/panels`, {
+        body: { number, from_label_photo: fromLabelPhoto },
+        ifMatch: etag,
+      }),
+
+    /** Reads the order and panel number from a panel label photo while waiting (a few seconds); stores nothing. */
+    readPanelLabel: (photo: File) => {
+      const form = new FormData()
+      form.append('file', photo)
+      return request<PanelLabel>('POST', '/api/panel-labels/read', { body: form })
+    },
 
     /** Removes a panel with its devices, their photos and readings (409 while one is approved or busy). */
     /** Corrects the customer or the cubicle type; the order number cannot change. */

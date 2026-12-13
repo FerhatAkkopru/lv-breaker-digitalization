@@ -849,6 +849,9 @@ h3 {
 
 /* square, so the photo stays inside whichever way it is turned */
 .upload-tray__frame {
+  padding: 0;
+  border: 1px solid transparent;
+  cursor: zoom-in;
   display: grid;
   place-items: center;
   width: 7.5rem;
@@ -858,7 +861,12 @@ h3 {
   background-color: var(--surface);
 }
 
-.upload-tray__frame img {
+.upload-tray__frame[aria-pressed='true'] {
+  border-color: var(--theme-color-primary);
+}
+
+.upload-tray__frame img,
+.upload-tray__large-frame img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -868,6 +876,24 @@ h3 {
 .upload-tray__actions {
   display: flex;
   gap: 0.25rem;
+}
+
+/* one chosen photo large, square like the small ones so it fits whichever way it is turned */
+.upload-tray__large {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.upload-tray__large-frame {
+  display: grid;
+  place-items: center;
+  width: min(100%, 36rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: calc(var(--radius) / 2);
+  background-color: var(--surface);
 }
 
 /* "Photo 2 removed. Undo", with a bar that runs out when the removal is sent */
@@ -1404,4 +1430,67 @@ h3 {
   .viewer__image {
     max-width: calc(100% - 5rem);
   }
+}
+
+/* "Read from photo" in the order and panel forms */
+.read-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: 100%;
+}
+
+.read-label__tip {
+  color: var(--theme-color-soft-text);
+  font-size: 0.875rem;
+}
+
+.read-label ix-message-bar {
+  width: 100%;
+}
+
+.read-label__other-order {
+  width: 100%;
+}
+
+/* the search over orders, with the device filters of brief 4.5 next to it */
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.search-row .search {
+  flex: 1 1 20rem;
+  max-width: none;
+}
+
+.search-row__type {
+  width: 14rem;
+}
+
+.search-row__order {
+  flex: 1 1 18rem;
+  max-width: 24rem;
+}
+
+.search-row__panel {
+  width: 12rem;
+}
+
+.search-row + .search {
+  display: block;
+  max-width: 48rem;
+  margin-top: 0.5rem;
+}
+
+.device-result__values {
+  white-space: normal;
+}
+
+.device-result__hit {
+  font-weight: 600;
+  color: var(--theme-color-primary);
 }

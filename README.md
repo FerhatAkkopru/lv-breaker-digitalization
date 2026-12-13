@@ -208,6 +208,20 @@ Silicon it runs under Rosetta. The containers run as an unprivileged user. Paddl
 with oneDNN turned on (Paddle issue #77340, fixed but not released yet), so oneDNN is off by default
 (`OCR_ENABLE_MKLDNN`).
 
+**Reading speed:** text detection (finding where text is) took ~80% of the time, because PaddleOCR scans the
+photo at full size by default. Scaling it to 1280 px on its longest side for detection, measured on all labelled
+photos on an Apple Silicon Mac (`experiments/evaluation/evaluate_reader.py`):
+
+| Device type (photos) | Full size | 1280 px | Results |
+|---|---|---|---|
+| Circuit breaker (15) | 6.5 s | 5.0 s | the same: 32 of 33 labelled fields right, none wrong |
+| Current transformer (5) | 7.6 s | 5.6 s | the same: 15 of 15 |
+| Voltage transformer (1, sideways, read turned) | 11.6 s | 8.0 s | the same: 2 of 2 |
+
+960 px was faster still but lost small print (3 of 17 transformer fields in the sandbox), so 1280 is the
+default. Several photos of one upload are read in parallel by more workers (`make workers N=3`): each photo
+takes as long, the upload is done sooner.
+
 **Data privacy:** Company photos and documents are never committed to this repository.
 Tests, examples and this README use made-up order, ID and serial numbers.
 
@@ -334,6 +348,7 @@ All settings are environment variables, read in `backend/app/settings.py`.
 | `OCR_DETECTION_MODEL` / `OCR_RECOGNITION_MODEL` | `PP-OCRv6_medium_det` / `_rec` | PaddleOCR models |
 | `OCR_RECOGNITION_MODEL_DIR` | empty | A fine-tuned recognition model on disk, used instead of the named one |
 | `OCR_ENABLE_MKLDNN` | `false` | oneDNN on x86; turn on once a PaddlePaddle release fixes issue #77340 |
+| `OCR_DETECTION_MAX_SIDE` | `1280` | Longest side, in pixels, the photo is scaled to for text detection (320–4000; `0` = full size). Detection is most of the reading time; see "Reading speed" |
 | `READING_IDLE_SECONDS` | `1` | How often an idle worker looks at the queue |
 | `READING_LEASE_MINUTES` | `10` | A photo held longer by a silent worker is given to another one |
 | `READING_MAX_ATTEMPTS` | `3` | Tries before a photo is marked as failed |
@@ -354,7 +369,7 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 | GET / POST | `/api/orders` | List orders with counts / create an order |
 | GET | `/api/orders/{order_no}` | One order with its panels, devices, fields and warnings |
 | GET | `/api/orders/{order_no}/history` | Who did what, newest first (`?device_id=` for one device) |
-| GET | `/api/devices?q=` | Breakers in every order by part of their ID, MLFB or yellow label |
+| GET | `/api/devices?q=&order_no=&panel=&device_type=` | Devices with their values: by part of their ID, MLFB, serial number or yellow label in every order, or down one order, its panel and a device type |
 | POST | `/api/orders/{order_no}/panels` | Add a panel |
 | POST | `/api/orders/{order_no}/panels/{number}/no-devices` | Mark a panel as having no devices |
 | DELETE | `/api/orders/{order_no}/panels/{number}` | Remove a panel with its devices (`409` while one is approved or busy) |

@@ -53,6 +53,11 @@ class LocalPhotoStorage:
         Image.MAX_IMAGE_PIXELS = max(Image.MAX_IMAGE_PIXELS or 0, max_jpeg_pixels, max_png_pixels)
 
     def save(self, data: bytes, turn: int = 0) -> str:
+        name = f"{uuid4().hex}.jpg"
+        self._write_atomically(name, self.cleaned(data, turn))
+        return name
+
+    def cleaned(self, data: bytes, turn: int = 0) -> bytes:
         image = self._open(data)
         # as the camera held it (EXIF), then as the person turned it on the screen before uploading
         photo = upright(ImageOps.exif_transpose(image).convert("RGB"), turn)
@@ -60,10 +65,7 @@ class LocalPhotoStorage:
 
         buffer = BytesIO()
         photo.save(buffer, format="JPEG", quality=self._jpeg_quality)  # no exif/icc passed: none written
-
-        name = f"{uuid4().hex}.jpg"
-        self._write_atomically(name, buffer.getvalue())
-        return name
+        return buffer.getvalue()
 
     def load(self, stored_name: str) -> bytes:
         if not STORED_NAME.fullmatch(stored_name):  # e.g. "../../etc/passwd"

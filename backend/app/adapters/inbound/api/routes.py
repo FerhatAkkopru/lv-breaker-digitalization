@@ -18,6 +18,7 @@ from app.adapters.inbound.api.dependencies import CurrentUser, ExpectedVersion, 
 from app.adapters.inbound.api.errors import ApiError
 from app.adapters.inbound.api.images import crop_jpeg
 from app.adapters.inbound.api.services import Services
+from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Order
 from app.core.domain.errors import InvalidPhoto
 
@@ -79,24 +80,62 @@ def list_orders(services: ServicesDep, user: CurrentUser) -> list[schemas.OrderS
 def create_order(
     body: schemas.CreateOrderRequest, services: ServicesDep, user: CurrentUser, response: Response
 ) -> schemas.OrderResponse:
-    order = services.create_order.execute(body.order_no, body.customer, body.cubicle_type, user=user)
+    order = services.create_order.execute(
+        body.order_no,
+        body.customer,
+        body.cubicle_type,
+        user=user,
+        from_label_photo=body.from_label_photo,
+        first_panel=body.first_panel,
+        first_panel_from_label_photo=body.first_panel_from_label_photo,
+    )
     response.headers["Location"] = f"/api/orders/{order.order_no}"
     return _order(response, order)
 
 
 @router.get("/devices", tags=["devices"])
 def search_devices(
-    services: ServicesDep, user: CurrentUser, q: Annotated[str, Query(max_length=100)] = ""
+    services: ServicesDep,
+    user: CurrentUser,
+    q: Annotated[str, Query(max_length=100, description="in the ID number, MLFB, serial number or yellow label")] = "",
+    order_no: Annotated[str, Query(max_length=20, description="this order only")] = "",
+    panel: Annotated[int | None, Query(ge=1, le=9999, description="the panel number, best with order_no")] = None,
+    device_type: Annotated[DeviceType | None, Query()] = None,
 ) -> list[schemas.DeviceMatchResponse]:
-    """Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+    """Devices in every order that fit all the criteria given, each with its current values (brief 4.5).
 
-    `q` needs 3 characters at least; shorter text finds nothing."""
-    return [schemas.device_match_response(match) for match in services.search_devices.execute(q)]
+    `q` needs 3 characters at least; shorter text finds nothing. With no criterion at all, nothing is found.
+    At most 200, most recently changed orders first, then by panel and position. With only `order_no`, every
+    device of that order: its panels and their devices with their values."""
+    found = services.search_devices.execute(
+        q, order_no=order_no, panel_number=panel, device_type=device_type.value if device_type else None
+    )
+    return [schemas.device_match_response(match) for match in found]
 
 
 @router.get("/orders/{order_no}", tags=["orders"])
 def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response: Response) -> schemas.OrderResponse:
     return _current(services, response, order_no)
+
+
+@router.post("/panel-labels/read", tags=["orders"])
+def read_panel_label(
+    file: Annotated[UploadFile, File(description="one photo of a panel's label")],
+    services: ServicesDep,
+    user: CurrentUser,
+    turn: Annotated[int, Form(ge=0, le=3, description="quarter turns clockwise to stand it upright")] = 0,
+) -> schemas.PanelLabelResponse:
+    """Read the order number and the panel number from a panel's label, to fill in a form; nothing is stored.
+
+    Each value says whether it was read reliably; the others are for a person to check. Takes a few seconds:
+    the photo is read while the request waits (the first one also loads the OCR models).
+    """
+    if services.read_panel_label is None:
+        raise ApiError(503, "panel_label_reading_off", "this server does not read photos")
+    data = file.file.read(services.photo_max_bytes + 1)  # never read more than the limit into memory
+    if len(data) > services.photo_max_bytes:
+        raise InvalidPhoto(f"larger than {services.photo_max_bytes // (1024 * 1024)} MB")
+    return schemas.PanelLabelResponse.of(services.read_panel_label.execute(data, turn))
 
 
 @router.patch("/orders/{order_no}", tags=["orders"])
@@ -168,7 +207,9 @@ def add_panel(
     version: ExpectedVersion,
     response: Response,
 ) -> schemas.OrderResponse:
-    services.add_panel.execute(order_no, body.number, user=user, expected_version=version)
+    services.add_panel.execute(
+        order_no, body.number, user=user, expected_version=version, from_label_photo=body.from_label_photo
+    )
     return _current(services, response, order_no)
 
 

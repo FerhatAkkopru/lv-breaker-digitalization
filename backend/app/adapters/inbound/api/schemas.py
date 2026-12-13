@@ -14,12 +14,13 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.domain.consistency import device_warnings
-from app.core.domain.device_types import DeviceType
+from app.core.domain.device_types import DEVICE_TYPES, DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
 from app.core.domain.history import Action, HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
+from app.core.use_cases.read_panel_label import LabelValue, PanelLabel
 
 
 class Request(BaseModel):
@@ -33,6 +34,9 @@ class CreateOrderRequest(Request):
     order_no: str = Field(min_length=1, max_length=20)  # the exact format is checked by the domain
     customer: str = Field(default="", max_length=200)
     cubicle_type: str = Field(default="", max_length=100)
+    from_label_photo: bool = False  # the order number is the one read from a panel label photo (for the history)
+    first_panel: int | None = Field(default=None, ge=1, le=9999)  # added with the order, e.g. from the same label
+    first_panel_from_label_photo: bool = False
 
 
 class EditOrderRequest(Request):
@@ -42,6 +46,7 @@ class EditOrderRequest(Request):
 
 class AddPanelRequest(Request):
     number: int = Field(ge=1, le=9999)
+    from_label_photo: bool = False  # the number is the one read from a panel label photo (for the history)
 
 
 class AddDeviceRequest(Request):
@@ -54,6 +59,31 @@ class ConfirmFieldRequest(Request):
 
 
 # --- responses -----------------------------------------------------------------
+
+
+class LabelValueResponse(BaseModel):
+    value: str
+    confidence: float
+    corrected: bool
+    reliable: bool  # false: show it marked, a person checks it before saving
+
+
+class PanelLabelResponse(BaseModel):
+    """What a panel's label says; null where nothing fitting was read. Nothing is stored."""
+
+    order_no: LabelValueResponse | None
+    panel_number: LabelValueResponse | None
+
+    @classmethod
+    def of(cls, label: PanelLabel) -> "PanelLabelResponse":
+        def value(found: LabelValue | None) -> LabelValueResponse | None:
+            if found is None:
+                return None
+            return LabelValueResponse(
+                value=found.value, confidence=found.confidence, corrected=found.corrected, reliable=found.reliable
+            )
+
+        return cls(order_no=value(label.order_no), panel_number=value(label.panel_number))
 
 
 class MeResponse(BaseModel):
@@ -145,6 +175,12 @@ class CreatedDeviceResponse(BaseModel):
     order: OrderResponse
 
 
+class DeviceValueResponse(BaseModel):
+    name: str
+    label: str  # as on the screen, e.g. "Serial number"
+    value: str
+
+
 class DeviceMatchResponse(BaseModel):
     order_no: str
     customer: str
@@ -153,12 +189,19 @@ class DeviceMatchResponse(BaseModel):
     device_id: UUID
     device_type: DeviceType
     approved: bool
-    field: str  # the searchable field the text was found in, e.g. id_no
-    value: str
+    field: str | None  # the searchable field the text was found in, e.g. id_no; null when no text was given
+    value: str | None
+    values: list[DeviceValueResponse]  # the device's current values, in the order of its type's fields
 
 
 def device_match_response(match: DeviceMatch) -> DeviceMatchResponse:
-    return DeviceMatchResponse(**match.__dict__)
+    specs = DEVICE_TYPES[DeviceType(match.device_type)].fields
+    values = [
+        DeviceValueResponse(name=spec.name, label=spec.label, value=match.values[spec.name])
+        for spec in specs
+        if spec.name in match.values
+    ]
+    return DeviceMatchResponse(**{**match.__dict__, "values": values})
 
 
 class HistoryEntryResponse(BaseModel):

@@ -10,12 +10,24 @@ switches between the light and the dark theme (on a phone it is in the menu behi
 
 ## 2. Find or create the order
 
-**Orders** lists every order with how many of its breakers are approved. Type in the search box to filter
-orders by number, customer or cubicle type. From three characters on, the search also looks for **breakers**
-in every order by ID number, MLFB or yellow label, e.g. `789012` finds the breaker with ID `OE/123456789012` and
-tells you its order, panel and position.
+**Orders** lists every order with how many of its devices are approved; the box above it filters the list by
+number, customer or cubicle type.
 
-**New order** asks for the 10-digit order number, the customer and the cubicle type.
+**Search** (the magnifier in the left menu) finds saved data again, down the same hierarchy the data is kept
+in: order, panel, device type. Choose an **order** to list all its panels' devices with their values; then
+one of **its panels** (the list holds that order's panels only: every order has its own panel 3) or a
+**device type** to narrow them down. The text box finds orders by number or customer and, from three
+characters on, devices by ID number, MLFB, serial number or yellow label, in every order or in the chosen
+one, e.g. `789012` finds the breaker with ID `OE/123456789012` and tells you its order, panel and position;
+the value the text was found in is marked. The search stays in the address, so **Back** from a device
+returns to the same results. The magnifier on an order's page opens it with that order chosen.
+
+**New order** asks for the 10-digit order number, the customer and the cubicle type. **Read from photo** fills
+in the order number and the **First panel** from a photo of the panel label (a few seconds; the photo is not
+kept), so the order starts with the panel the label is on. A number read
+surely shows *Read from the label photo*; a doubtful one is marked in orange: compare it with the label before
+creating the order. **+ Panel** reads the panel number the same way, and warns when the label is of another
+order. The history notes a number kept as it was read.
 
 On the order page, the pen next to **+ Panel** corrects the customer or the cubicle type. The order number
 cannot change; an order created with a wrong number is deleted with the bin icon next to it and created again.
@@ -38,6 +50,7 @@ On the breaker's page, **Add photos**: on a phone choose the camera, on a comput
 the page. Take every label of the breaker: the front type label (MLFB, ID, In), the options (`Z=`), the yellow
 label. Up to five photos at a time. The chosen photos wait in a tray first: turn any photo whose label lies
 on its side with the turn button until the text reads upright (or leave one out with ×), then **Upload**.
+Click a photo (or its magnifier) to see it large first, when the small one does not show which way is up.
 Upright photos are read faster.
 
 The photos are read in the background (a few seconds each); you can leave the page. Each thumbnail shows its

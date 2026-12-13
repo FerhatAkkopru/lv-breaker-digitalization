@@ -86,3 +86,11 @@ def test_llm_model_without_a_provider_is_refused(value):
 def test_the_api_key_is_not_kept_in_the_settings():
     settings = Settings.from_env({**BASE, "LLM_MODEL": "openrouter:x/y", "OPENROUTER_API_KEY": "sk-or-secret"})
     assert "sk-or-secret" not in repr(settings)
+
+
+def test_text_detection_scans_at_the_measured_size_or_at_full_size_when_asked():
+    assert Settings.from_env(BASE).ocr_detection_max_side == 1280
+    assert Settings.from_env({**BASE, "OCR_DETECTION_MAX_SIDE": "0"}).ocr_detection_max_side is None
+    assert Settings.from_env({**BASE, "OCR_DETECTION_MAX_SIDE": "1600"}).ocr_detection_max_side == 1600
+    with pytest.raises(SettingsError, match="OCR_DETECTION_MAX_SIDE"):
+        Settings.from_env({**BASE, "OCR_DETECTION_MAX_SIDE": "100"})  # would lose most of the text

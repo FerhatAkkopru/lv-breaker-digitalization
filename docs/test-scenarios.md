@@ -38,6 +38,23 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 2.7 | Pen next to **+ Panel**: change the customer, **Save** | The new customer under the title; history: "corrected the order: customer: …"; the order number cannot be edited | |
 | 2.8 | New order `1234567899`, then its bin icon; type `123` | **Delete order** stays off until the whole number is typed | |
 | 2.9 | Type `1234567899`, **Delete order** | Back on the order list, the order is gone | |
+| 2.10 | **New order** → **Read from photo** with `docs/images/sample-panel-label.jpg` | After a few seconds the order number is `7024012345`, *Read from the label photo*; history after creating: "…: number read from a photo of the panel label" | |
+| 2.11 | In that order **+ Panel** → **Read from photo**, same photo | Panel number `12`; if marked orange, check it against the photo; no warning about another order | |
+| 2.12 | In order `1234567890` **+ Panel** → **Read from photo**, same photo | Warning: the label is of order 7024012345 | |
+| 2.13 | **Read from photo** with a photo of a breaker | "No order or panel number could be read"; the fields stay as they were | |
+
+One order with several panels, and several devices in one panel (brief 3.3 and 3.4: each device its own
+record). The labels are in `docs/images/panel-labels/`, drawn with made-up values
+(`python experiments/samples/make_panel_label.py --set`).
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 2.14 | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Create order** | Order number `7024012345` and **First panel** `1` filled in; the order opens with panel 1 | |
+| 2.15 | **+ Panel** → **Read from photo** with `7024012345-panel-2.jpg`, then `-3` | Panels 2 and 3; history: "added panel N: number read from a photo of the panel label" | |
+| 2.16 | **+ Panel** → **Read from photo** with `7024012345-panel-4-sideways.jpg` | Panel 4, read although the label lies on its side (it may take one more read, ~6–14 s) | |
+| 2.17 | **+ Panel** → **Read from photo** with `7024054321-panel-1.jpg` | Warning: the label is of order 7024054321; panel 1 is not added twice | |
+| 2.18 | Panel 1: **Add current transformer** twice and **Add voltage transformer** once; panel 2: **Add circuit breaker** twice | *Current transformer 1* and *2*, *Voltage transformer 1*, *Circuit breaker 1* and *2*: each with its own photos, values and approval | |
+| 2.19 | Report of the order (Excel and PDF) | Every device on its own line under its panel | |
 
 ## 3. Photos and reading
 
@@ -47,6 +64,7 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 3.2 | Upload the non-image file | Refused, nothing is stored | |
 | 3.3 | Upload six photos at once | "Upload at most 5 photos at once." | |
 | 3.3b | Choose a photo whose label lies on its side, turn it in the tray until the label reads upright, upload | The thumbnail is upright; the values are read in about the time of one upright photo | |
+| 3.3c | Choose an upside-down photo, click it in the tray | It is shown large; **Turn a quarter** twice makes the label read upright, there and in the thumbnail | |
 | 3.4 | Upload the 3–5 photos of the breaker | Thumbnails with a spinner, then ticks one by one; you can leave the page meanwhile | |
 | 3.5 | Watch the fields while photos are read | **Approve** stays off until every photo is read | |
 | 3.6 | Tap a thumbnail | The photo opens large; the arrows (or ← →) go to the next one, the back arrow closes it | |
@@ -120,8 +138,12 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 
 | # | Do | Expect | ✓ |
 |---|---|---|---|
-| 8.1 | Order list search with 2 characters | Only the order list filters; breakers are searched from 3 characters | |
-| 8.2 | Search part of an ID number, of an MLFB, of a yellow label | Matching breakers from every order, each a link to its page | |
+| 8.1 | **Search** (magnifier in the left menu), 2 characters | Only matching orders; devices are searched from 3 characters | |
+| 8.2 | Search part of an ID number, of an MLFB, of a yellow label | Matching devices from every order, each a link to its page; **Back** from one returns to the same results | |
+| 8.2b | **Search**: order `7024012345` of scenarios 2.14–2.18, nothing else | Every device of the order, panel by panel, with its values | |
+| 8.2c | The panel list before and after choosing the order | Off before; then only that order's panels | |
+| 8.2d | Order `7024012345`, *Panel 1*, *Current transformer* | Current transformer 1 and 2 of panel 1, nothing else | |
+| 8.2e | Clear the order, type part of a serial number | Devices with it in every order; the panel choice went with the order | |
 | 8.3 | Order page → **History** | Newest first; every breaker line names *Panel · Circuit breaker* as a link, or *removed breaker* | |
 | 8.4 | Breaker page → **History** | Only that breaker's lines | |
 | 8.5 | *Two people*: both open the same breaker; `ali` confirms a field, then `ayse` confirms another without reloading | `ayse` is told `ali` changed the order in between; after a reload her change goes through | |

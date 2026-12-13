@@ -209,7 +209,28 @@ def test_search_needs_three_characters_and_looks_only_at_current_values():
 
     (match,) = SearchDevices(orders).execute(" 3wa1234 ")
     assert (match.panel_number, match.device_number, match.field) == (2, 1, "mlfb")
+    assert match.values == {"mlfb": VALUES["mlfb"]}
     assert SearchDevices(orders).execute("3w") == []
+    assert SearchDevices(orders).execute() == []  # nothing asked, nothing listed
+
+
+def test_devices_are_found_by_panel_and_type_with_their_values():
+    orders = InMemoryOrderRepository()
+    CreateOrder(orders).execute(ORDER_NO, user="ali")
+    for panel in (1, 2):
+        AddPanel(orders).execute(ORDER_NO, panel, user="ali")
+    first = AddDevice(orders).execute(ORDER_NO, 2, DeviceType.CURRENT_TRANSFORMER, user="ali")
+    second = AddDevice(orders).execute(ORDER_NO, 2, DeviceType.CURRENT_TRANSFORMER, user="ali")
+    AddDevice(orders).execute(ORDER_NO, 2, DeviceType.VOLTAGE_TRANSFORMER, user="ali")
+    AddDevice(orders).execute(ORDER_NO, 1, DeviceType.CURRENT_TRANSFORMER, user="ali")
+    ConfirmField(orders).execute(ORDER_NO, second, "ratio", "2000/1A", user="ali")
+
+    found = SearchDevices(orders).execute(panel_number=2, device_type="current_transformer")
+
+    assert [(m.device_id, m.device_number) for m in found] == [(first, 1), (second, 2)]
+    assert [m.values for m in found] == [{}, {"ratio": "2000/1A"}]
+    assert (found[0].field, found[0].value) == (None, None)  # found by the filters, no text
+    assert len(SearchDevices(orders).execute(order_no=ORDER_NO)) == 4  # every device of the order
 
 
 # --- history ---------------------------------------------------------------

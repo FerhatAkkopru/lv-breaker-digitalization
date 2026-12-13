@@ -10,6 +10,7 @@ from app.core.domain.entities import Device, Order, Photo
 from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Reading, Source
 from app.core.domain.history import Action, HistoryEntry
+from app.core.ports.order_repository import DeviceQuery
 
 ORDER_NO = "1234567890"
 
@@ -182,12 +183,30 @@ def test_list_summaries_puts_the_latest_change_first(repository):
 def test_devices_are_found_by_part_of_a_value_in_any_case(repository):
     repository.save(full_order())
 
-    found = repository.find_devices("abc0", ("id_no", "mlfb", "yellow_label"), 20)
+    found = repository.find_devices(DeviceQuery("abc0"), ("id_no", "mlfb", "yellow_label"), 20)
     assert [(m.panel_number, m.device_number, m.field, m.value, m.approved) for m in found] == [
         (2, 1, "yellow_label", "-QA1 / -ABC02", True)
     ]
-    assert repository.find_devices("%", ("id_no",), 20) == []  # a wildcard is searched for as it is
-    assert len(repository.find_devices("OE/", ("id_no", "mlfb"), 20)) == 2  # one match per device
+    assert found[0].values["mlfb"] == "3WA1234-5AB67-8CD9"  # every current value comes along
+    assert repository.find_devices(DeviceQuery("%"), ("id_no",), 20) == []  # a wildcard is searched for as it is
+    assert len(repository.find_devices(DeviceQuery("OE/"), ("id_no", "mlfb"), 20)) == 2  # one match per device
+
+
+def test_devices_are_listed_by_order_panel_and_type(repository):
+    repository.save(full_order())
+    repository.save(Order("1111111111"))
+
+    def panels(**query) -> list[int]:
+        return [m.panel_number for m in repository.find_devices(DeviceQuery(**query), ("id_no",), 20)]
+
+    assert panels(order_no=ORDER_NO) == [1, 2]  # every device of the order
+    assert panels(order_no=ORDER_NO[-4:]) == []  # the order is chosen, not searched for
+    assert panels(order_no="1111111111") == []
+    assert panels(panel_number=2, device_type="circuit_breaker") == [2]
+    assert panels(device_type="voltage_transformer") == []
+    (first,) = repository.find_devices(DeviceQuery(panel_number=1), ("id_no",), 20)
+    assert (first.field, first.value) == (None, None)
+    assert first.values == {"id_no": "OE/123456789012", "in_rating": "1000A", "yellow_label": "-QA1/-AB1"}
 
 
 def test_history_is_written_with_the_order_and_outlives_a_removed_device(repository):

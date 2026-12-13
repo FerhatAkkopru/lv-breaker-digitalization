@@ -21,7 +21,7 @@ from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, 
 from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
 from app.core.domain.history import Action, HistoryEntry
-from app.core.ports.order_repository import DeviceMatch, OrderSummary
+from app.core.ports.order_repository import DeviceMatch, DeviceQuery, OrderSummary
 
 
 class SqlOrderRepository:
@@ -124,9 +124,7 @@ class SqlOrderRepository:
                 for row in conn.execute(query)
             ]
 
-    def find_devices(self, text: str, fields_to_search: tuple[str, ...], limit: int) -> list[DeviceMatch]:
-        # LIKE wildcards in the text are searched for as they are, never as wildcards.
-        pattern = "%" + text.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    def find_devices(self, query: DeviceQuery, fields_to_search: tuple[str, ...], limit: int) -> list[DeviceMatch]:
         # "Current transformer 2" is the second of its type in its panel, whatever stands between
         numbered = select(
             devices.c.id,
@@ -134,7 +132,7 @@ class SqlOrderRepository:
             .over(partition_by=(devices.c.panel_id, devices.c.device_type), order_by=devices.c.position)
             .label("number"),
         ).subquery()
-        query = (
+        found = (
             select(
                 orders.c.order_no,
                 orders.c.customer,
@@ -143,30 +141,53 @@ class SqlOrderRepository:
                 devices.c.id,
                 devices.c.device_type,
                 devices.c.status,
-                fields.c.name,
-                fields.c.value,
             )
-            .select_from(fields.join(devices).join(panels).join(orders).join(numbered, numbered.c.id == devices.c.id))
-            .where(fields.c.name.in_(fields_to_search), func.upper(fields.c.value).like(pattern, escape="\\"))
-            .order_by(orders.c.updated_at.desc(), panels.c.number, devices.c.position, fields.c.name)
-            .limit(limit * len(fields_to_search))  # one device can match on several fields
+            .select_from(devices.join(panels).join(orders).join(numbered, numbered.c.id == devices.c.id))
+            .order_by(orders.c.updated_at.desc(), panels.c.number, devices.c.position)
+            .limit(limit)
         )
-        matches: dict[UUID, DeviceMatch] = {}
+        if query.order_no:
+            found = found.where(orders.c.order_no == query.order_no)
+        if query.panel_number is not None:
+            found = found.where(panels.c.number == query.panel_number)
+        if query.device_type:
+            found = found.where(devices.c.device_type == query.device_type)
+        text_match = (fields.c.name.in_(fields_to_search)) & func.upper(fields.c.value).like(
+            _contains(query.text.upper()), escape="\\"
+        )
+        if query.text:
+            found = found.where(select(fields.c.device_id).where(fields.c.device_id == devices.c.id, text_match).exists())
+
         with self._engine.connect() as conn:
-            for row in conn.execute(query):
-                if row.id not in matches:
-                    matches[row.id] = DeviceMatch(
-                        order_no=row.order_no,
-                        customer=row.customer,
-                        panel_number=row.number,
-                        device_number=row.device_number,
-                        device_id=row.id,
-                        device_type=row.device_type,
-                        approved=row.status == DeviceStatus.APPROVED.value,
-                        field=row.name,
-                        value=row.value,
-                    )
-        return list(matches.values())[:limit]
+            rows = conn.execute(found).all()
+            ids = [row.id for row in rows]
+            values: dict[UUID, dict[str, str]] = {device_id: {} for device_id in ids}
+            hits: dict[UUID, tuple[str, str]] = {}
+            if ids:
+                for row in conn.execute(
+                    select(fields.c.device_id, fields.c.name, fields.c.value)
+                    .where(fields.c.device_id.in_(ids), fields.c.value.is_not(None), fields.c.value != "")
+                    .order_by(fields.c.name)
+                ):
+                    values[row.device_id][row.name] = row.value
+                    if query.text and row.device_id not in hits and row.name in fields_to_search:
+                        if query.text.upper() in row.value.upper():
+                            hits[row.device_id] = (row.name, row.value)
+        return [
+            DeviceMatch(
+                order_no=row.order_no,
+                customer=row.customer,
+                panel_number=row.number,
+                device_number=row.device_number,
+                device_id=row.id,
+                device_type=row.device_type,
+                approved=row.status == DeviceStatus.APPROVED.value,
+                field=hits.get(row.id, (None, None))[0],
+                value=hits.get(row.id, (None, None))[1],
+                values=values[row.id],
+            )
+            for row in rows
+        ]
 
     # --- delete -----------------------------------------------------------
 
@@ -350,3 +371,8 @@ def _field_from_row(empty: Field, row: Any) -> Field:
         confirmed_by=row.confirmed_by,
         format_override=row.format_override,
     )
+
+
+def _contains(text: str) -> str:
+    """A LIKE pattern for text anywhere; wildcards in the text are searched for as they are."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

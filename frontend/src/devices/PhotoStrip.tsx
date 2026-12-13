@@ -7,6 +7,7 @@ import {
   iconSuccess,
   iconTrashcan,
   iconUndo,
+  iconZoomIn,
 } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxIconButton, IxProgressIndicator, IxSpinner } from '@siemens/ix-react'
 import type { Photo } from '../api/client'
@@ -65,6 +66,8 @@ export default function PhotoStrip({
   // Chosen photos wait here first: one lying on its side is turned before it is sent, so the server reads it
   // once instead of trying it turned both ways.
   const [chosen, setChosen] = useState<Chosen[]>([])
+  // The chosen photo shown large, to see which way its label reads before turning it (by its preview URL).
+  const [enlarged, setEnlarged] = useState<string | null>(null)
   const previews = useRef<string[]>([])
   useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), [])
 
@@ -175,19 +178,35 @@ export default function PhotoStrip({
       {chosen.length > 0 && (
         <div className="upload-tray" role="group" aria-label="Photos to upload">
           <p className="small">
-            Turn a photo until its label reads upright, then upload. Upright photos are read faster.
+            Turn a photo until its label reads upright, then upload. Upright photos are read faster; labels taken
+            close up and straight are read more surely.
           </p>
           <div className="upload-tray__row">
             {chosen.map((photo, index) => (
               <div key={photo.preview} className="upload-tray__item">
-                <span className="upload-tray__frame">
+                <button
+                  type="button"
+                  className="upload-tray__frame"
+                  aria-label={`Show photo ${index + 1} large`}
+                  aria-pressed={enlarged === photo.preview}
+                  title="Show large"
+                  onClick={() => setEnlarged(enlarged === photo.preview ? null : photo.preview)}
+                >
                   <img
                     src={photo.preview}
                     alt={`Photo ${index + 1} to upload`}
                     style={{ transform: `rotate(${photo.turn * 90}deg)` }}
                   />
-                </span>
+                </button>
                 <span className="upload-tray__actions">
+                  <IxIconButton
+                    icon={iconZoomIn}
+                    variant="subtle-tertiary"
+                    size="24"
+                    aria-label={`Show photo ${index + 1} large`}
+                    title="Show large"
+                    onClick={() => setEnlarged(enlarged === photo.preview ? null : photo.preview)}
+                  />
                   <IxIconButton
                     icon={iconRotate}
                     variant="secondary"
@@ -208,6 +227,31 @@ export default function PhotoStrip({
               </div>
             ))}
           </div>
+          {chosen
+            .filter((photo) => photo.preview === enlarged)
+            .map((photo) => (
+              <div key={photo.preview} className="upload-tray__large">
+                <span className="upload-tray__large-frame">
+                  <img
+                    src={photo.preview}
+                    alt={`Photo ${chosen.indexOf(photo) + 1}, large`}
+                    style={{ transform: `rotate(${photo.turn * 90}deg)` }}
+                  />
+                </span>
+                <span className="upload-tray__actions">
+                  <IxButton
+                    icon={iconRotate}
+                    variant="secondary"
+                    onClick={() => choose(chosen.map((other) => (other === photo ? turned(other) : other)))}
+                  >
+                    Turn a quarter
+                  </IxButton>
+                  <IxButton variant="subtle-secondary" onClick={() => setEnlarged(null)}>
+                    Close
+                  </IxButton>
+                </span>
+              </div>
+            ))}
           <span className="confirm-row__actions">
             <IxButton variant="subtle-secondary" onClick={() => choose([])}>
               Cancel

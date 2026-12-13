@@ -1,12 +1,15 @@
 """PaddleOcrReader with a fake text recognizer, so no OCR model is needed. Values are made up."""
 
+import sys
+import types
+
 import cv2
 import numpy as np
 import pytest
 
-from app.adapters.outbound.ocr.breaker_fields import Line
 from app.adapters.outbound.ocr import field_rules
-from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader
+from app.adapters.outbound.ocr.breaker_fields import Line
+from app.adapters.outbound.ocr.paddle_ocr_reader import PaddleOcrReader, PaddleTextRecognizer
 from app.core.domain.device_types import DeviceType
 from app.core.domain.errors import InvalidPhoto
 
@@ -157,3 +160,114 @@ def test_without_warm_up_the_models_load_on_the_first_photo():
     assert created == []
     reader.read(photo(), DeviceType.CIRCUIT_BREAKER)
     assert len(created) == 1
+
+
+class RecordingPaddleOCR:
+    """Stands in for paddleocr.PaddleOCR and keeps the options it was built with."""
+
+    options: dict = {}
+
+    def __init__(self, **options):
+        RecordingPaddleOCR.options = options
+
+
+def test_a_detection_size_is_passed_to_paddleocr_only_when_set(monkeypatch):
+    fake = types.SimpleNamespace(PaddleOCR=RecordingPaddleOCR, TextRecognition=lambda **options: None)
+    monkeypatch.setitem(sys.modules, "paddleocr", fake)
+
+    PaddleTextRecognizer()
+    assert "text_det_limit_side_len" not in RecordingPaddleOCR.options  # PaddleOCR's own default: full size
+    PaddleTextRecognizer(detection_max_side=1280)
+    assert RecordingPaddleOCR.options["text_det_limit_type"] == "max"
+    assert RecordingPaddleOCR.options["text_det_limit_side_len"] == 1280
+
+
+def test_a_panel_label_is_read_with_its_own_rules():
+    lines = [Line("7024012345", 0.99, (10, 10, 200, 40)), Line("TEK H. PANO : 12", 0.98, (10, 60, 300, 90))]
+
+    found = {f.name: f for f in PaddleOcrReader(FakeRecognizer(lines), crop_padding=0).read_panel_label(photo())}
+
+    assert (found["order_no"].value, found["panel_number"].value) == ("7024012345", "12")
+    assert found["panel_number"].box == (10, 60, 300, 90)
+
+
+
+def turns_read(reader: PaddleOcrReader) -> list[int]:
+    """Records the quarter turns the reader reads the photo at."""
+    turns: list[int] = []
+    read_turned = reader._read_turned
+
+    def recording(pixels, extract, turn):
+        turns.append(turn)
+        return read_turned(pixels, extract, turn)
+
+    reader._read_turned = recording
+    return turns
+
+
+class SidewaysPanelLabel:
+    """A label on its side: the order number, a tall line, reads as the OCR turns tall lines itself; the
+    one-digit panel number only once the whole photo is turned a quarter counter-clockwise."""
+
+    def __call__(self, pixels: np.ndarray) -> list[Line]:
+        if pixels.shape[0] > pixels.shape[1]:  # turned: 400 high, 300 wide
+            return [Line("7024012345", 0.99, (20, 20, 200, 50)), Line("TEK H. PANO : 4", 0.95, (20, 60, 260, 90))]
+        return [Line("7024012345", 0.99, (100, 20, 130, 220)), Line("TEK H. PANO", 0.9, (150, 20, 180, 200))]
+
+
+def test_a_sideways_label_is_turned_the_way_its_tall_order_number_shows():
+    reader = PaddleOcrReader(SidewaysPanelLabel(), crop_padding=0)
+    turns = turns_read(reader)
+
+    found = {f.name: f for f in reader.read_panel_label(photo(400, 300))}
+
+    assert (found["panel_number"].value, found["panel_number"].turn) == ("4", 3)
+    assert turns == [0, 3]  # not a quarter clockwise first
+
+
+def test_an_upright_label_without_a_panel_number_is_read_once():
+    recognizer = FakeRecognizer([Line("Order Number 7024012345", 0.99, (20, 20, 300, 50))])
+
+    found = PaddleOcrReader(recognizer, crop_padding=0).read_panel_label(photo(400, 300))
+
+    assert [f.name for f in found] == ["order_no"]
+    assert recognizer.calls == 1
+
+
+class LabelWithDoubtfulColon(FakeRecognizer):
+    """The panel number's line comes back as "：3" with 0.79; its digits alone read as `alone`."""
+
+    def __init__(self, *alone: tuple[str, float]):
+        lines = [Line("7024012345", 1.0, (10, 10, 200, 40)), Line("TEK H. PANO", 0.99, (10, 60, 120, 90))]
+        super().__init__([*lines, Line("：3", 0.79, (130, 60, 170, 90))])
+        self.alone = list(alone)
+        self.cuts: list[tuple[int, int]] = []
+
+    def read_line(self, pixels: np.ndarray) -> tuple[str, float]:
+        self.cuts.append(pixels.shape[:2])
+        return self.alone.pop(0)
+
+
+def panel_number(recognizer):
+    found = PaddleOcrReader(recognizer, crop_padding=0).read_panel_label(photo())
+    return next(f for f in found if f.name == "panel_number")
+
+
+def test_the_panel_number_takes_the_confidence_of_its_digits_read_alone():
+    recognizer = LabelWithDoubtfulColon(("3", 1.0))
+
+    found = panel_number(recognizer)
+
+    assert (found.value, found.confidence) == ("3", 1.0)
+    assert len(recognizer.cuts) == 1
+
+
+def test_a_cut_that_still_holds_the_colon_is_narrowed_once():
+    recognizer = LabelWithDoubtfulColon((":3", 0.97), ("3", 0.99))
+
+    assert panel_number(recognizer).confidence == 0.99
+    assert recognizer.cuts[1][1] < recognizer.cuts[0][1]  # narrower
+
+
+def test_digits_read_alone_as_another_number_leave_the_first_confidence():
+    assert panel_number(LabelWithDoubtfulColon(("8", 0.99), ("8", 0.99))).confidence == 0.79
