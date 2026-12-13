@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.core.domain.errors import UnknownReportFormat
+from app.core.domain.history import Action, HistoryEntry
 from app.core.domain.report import build_report
 from app.core.ports.order_repository import OrderRepository
 from app.core.ports.report_writer import ReportWriter
@@ -31,9 +32,12 @@ class MakeReport:
     def formats(self) -> list[str]:
         return sorted(self._writers)
 
-    def execute(self, order_no: str, file_format: str) -> ReportFile:
+    def execute(self, order_no: str, file_format: str, *, user: str) -> ReportFile:
         writer = self._writers.get(file_format)
         if writer is None:
             raise UnknownReportFormat(file_format, self.formats)
         report = build_report(get_order(self._orders, order_no))  # OrderNotFound for an unknown order
-        return ReportFile(writer.write(report), f"{report.file_name}.{writer.extension}", writer.media_type, report.draft)
+        content = writer.write(report)
+        detail = writer.extension + (", draft" if report.draft else "")
+        self._orders.add_history(order_no, [HistoryEntry(user, Action.REPORT_DOWNLOADED, detail=detail)])
+        return ReportFile(content, f"{report.file_name}.{writer.extension}", writer.media_type, report.draft)

@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.core.domain.entities import Order
+from app.core.domain.history import HistoryEntry
 
 
 @dataclass(frozen=True)
@@ -49,8 +50,17 @@ class OrderRepository(Protocol):
         one match per device, most recently changed orders first."""
         ...
 
+    def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:
+        """The order's history, newest first; only one device's entries when device_id is given."""
+        ...
+
+    def add_history(self, order_no: str, entries: list[HistoryEntry]) -> None:
+        """Note something that is not a change of the order itself, e.g. a report download."""
+        ...
+
     def save(self, order: Order) -> None:
-        """Insert the order or update it, together with its panels and devices.
+        """Insert the order or update it, together with its panels and devices, and write
+        order.new_history in the same transaction (then empty it).
 
         Raises ConcurrentModification if the order was saved by someone else after it was loaded
         (its version no longer matches). On success, order.version is increased and

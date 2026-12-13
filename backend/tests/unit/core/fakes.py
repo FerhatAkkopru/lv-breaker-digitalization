@@ -1,12 +1,15 @@
 """In-memory stand-ins for the ports, so use cases can be tested without OCR, an LLM or a database."""
 
 import copy
-from datetime import UTC, datetime
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID
 
 from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
 from app.core.domain.errors import ConcurrentModification
+from app.core.domain.history import HistoryEntry
 from app.core.ports.ocr_reader import DetectedField
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
 from app.core.ports.reading_queue import ReadingJob
@@ -21,6 +24,7 @@ class InMemoryOrderRepository:
 
     def __init__(self) -> None:
         self._orders: dict[str, Order] = {}
+        self._history: dict[str, list[HistoryEntry]] = {}
         self.save_count = 0
 
     def get(self, order_no: str) -> Order | None:
@@ -69,8 +73,18 @@ class InMemoryOrderRepository:
             raise ConcurrentModification(order.order_no)
         order.version += 1
         order.last_changed_at = datetime.now(UTC)
+        self.add_history(order.order_no, order.new_history)
+        order.new_history.clear()
         self._orders[order.order_no] = copy.deepcopy(order)
         self.save_count += 1
+
+    def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:
+        entries = [e for e in reversed(self._history.get(order_no, [])) if device_id is None or e.device_id == device_id]
+        return entries[:limit]
+
+    def add_history(self, order_no: str, entries: list[HistoryEntry]) -> None:
+        now = datetime.now(UTC)
+        self._history.setdefault(order_no, []).extend(replace(entry, at=now) for entry in entries)
 
 
 class InMemoryPhotoStorage:

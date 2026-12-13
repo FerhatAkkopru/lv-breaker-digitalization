@@ -7,6 +7,7 @@ so they are kept as a JSONB list on the field row instead of a separate table.
 """
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -94,6 +95,22 @@ fields = Table(
     Column("readings", JSONB, nullable=False),
     UniqueConstraint("device_id", "name"),
     Index("ix_fields_name_value", "name", "value"),  # search by ID number etc.
+)
+
+# Who did what, and when. Written in the same transaction as the change it describes; never updated or
+# deleted. No foreign key to devices: an entry stays when the device it names is removed.
+history = Table(
+    "history",
+    metadata,
+    Column("id", BigInteger, primary_key=True, autoincrement=True),
+    Column("order_no", ForeignKey("orders.order_no", ondelete="CASCADE"), nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("user_name", String(100), nullable=False),
+    Column("action", String(40), nullable=False),
+    Column("panel_number", Integer),
+    Column("device_id", Uuid),
+    Column("detail", String(300)),
+    Index("ix_history_order_no_id", "order_no", "id"),
 )
 
 # The reading queue. A worker takes a job with SELECT ... FOR UPDATE SKIP LOCKED, so two workers never

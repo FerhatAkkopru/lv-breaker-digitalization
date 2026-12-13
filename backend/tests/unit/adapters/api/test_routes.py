@@ -33,7 +33,7 @@ from app.core.use_cases.manage_orders import (
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
 from app.core.use_cases.second_opinion import AskSecondOpinion
-from app.core.use_cases.view_orders import GetOrder, ListOrders, SearchDevices
+from app.core.use_cases.view_orders import GetHistory, GetOrder, ListOrders, SearchDevices
 from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 
 ORDER = "1234567890"
@@ -85,6 +85,7 @@ def client(tmp_path) -> Client:
         list_orders=ListOrders(orders),
         get_order=GetOrder(orders),
         search_devices=SearchDevices(orders),
+        get_history=GetHistory(orders),
         create_order=CreateOrder(orders),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
@@ -485,3 +486,24 @@ def test_a_device_is_found_by_part_of_its_id(client):
     }]
     assert client.get("/api/devices", params={"q": "45"}, headers=ALI).json() == []  # too short
     assert client.get("/api/devices", params={"q": "456789"}).status_code == 401
+
+
+# --- history --------------------------------------------------------------------
+
+
+def test_the_history_lists_who_did_what_and_can_be_narrowed_to_a_device(client):
+    device_id, etag = order_with_device(client)
+    client.post(f"/api/orders/{ORDER}/devices/{device_id}/approve", headers=as_ali(etag))  # refused: no entry
+    client.get(f"/api/orders/{ORDER}/report.pdf", headers=AYSE)
+
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI)
+    assert history.status_code == 200
+    assert [(e["user"], e["action"], e["detail"]) for e in history.json()] == [
+        ("ayse", "report_downloaded", "pdf, draft"),
+        ("ali", "device_added", None),
+        ("ali", "panel_added", None),
+        ("ali", "order_created", None),
+    ]
+    device_only = client.get(f"/api/orders/{ORDER}/history", params={"device_id": device_id}, headers=ALI).json()
+    assert [e["action"] for e in device_only] == ["device_added"]
+    assert client.get("/api/orders/1234567899/history", headers=ALI).status_code == 404

@@ -15,11 +15,12 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, delete, distinct, func, insert, select, update
 
-from app.adapters.outbound.persistence.tables import devices, fields, orders, panels, photos
+from app.adapters.outbound.persistence.tables import devices, fields, history, orders, panels, photos
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
 from app.core.domain.errors import ConcurrentModification
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
+from app.core.domain.history import Action, HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
@@ -197,9 +198,52 @@ class SqlOrderRepository:
                 conn.execute(delete(panels).where(panels.c.order_no == order.order_no))
 
             self._insert_panels(conn, order)
+            self._insert_history(conn, order.order_no, order.new_history)
 
         order.version = new_version  # only after the commit succeeded
         order.last_changed_at = saved_at
+        order.new_history.clear()
+
+    # --- history ----------------------------------------------------------
+
+    def history(self, order_no: str, device_id: UUID | None, limit: int) -> list[HistoryEntry]:
+        query = select(history).where(history.c.order_no == order_no).order_by(history.c.id.desc()).limit(limit)
+        if device_id is not None:
+            query = query.where(history.c.device_id == device_id)
+        with self._engine.connect() as conn:
+            return [
+                HistoryEntry(
+                    user=row.user_name,
+                    action=Action(row.action),
+                    panel_number=row.panel_number,
+                    device_id=row.device_id,
+                    detail=row.detail,
+                    at=row.at,
+                )
+                for row in conn.execute(query)
+            ]
+
+    def add_history(self, order_no: str, entries: list[HistoryEntry]) -> None:
+        with self._engine.begin() as conn:
+            self._insert_history(conn, order_no, entries)
+
+    @staticmethod
+    def _insert_history(conn: Connection, order_no: str, entries: list[HistoryEntry]) -> None:
+        if entries:
+            conn.execute(
+                insert(history),
+                [
+                    {
+                        "order_no": order_no,
+                        "user_name": entry.user,
+                        "action": entry.action.value,
+                        "panel_number": entry.panel_number,
+                        "device_id": entry.device_id,
+                        "detail": entry.detail,
+                    }
+                    for entry in entries
+                ],
+            )
 
     def _insert_panels(self, conn: Connection, order: Order) -> None:
         for panel in order.panels.values():

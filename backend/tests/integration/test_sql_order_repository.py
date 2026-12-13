@@ -9,6 +9,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Photo
 from app.core.domain.errors import ConcurrentModification
 from app.core.domain.fields import Reading, Source
+from app.core.domain.history import Action, HistoryEntry
 
 ORDER_NO = "1234567890"
 
@@ -187,3 +188,27 @@ def test_devices_are_found_by_part_of_a_value_in_any_case(repository):
     ]
     assert repository.find_devices("%", ("id_no",), 20) == []  # a wildcard is searched for as it is
     assert len(repository.find_devices("OE/", ("id_no", "mlfb"), 20)) == 2  # one match per device
+
+
+def test_history_is_written_with_the_order_and_outlives_a_removed_device(repository):
+    order = full_order()
+    device_id = order.panel(1).devices[0].id
+    order.record("ali", Action.ORDER_CREATED)
+    repository.save(order)
+    assert order.new_history == []  # written and emptied
+
+    order = repository.get(ORDER_NO)
+    order.panel(1).devices[0].second_opinion_pending = False
+    order.remove_device(device_id)
+    order.record("ayse", Action.DEVICE_REMOVED, device_id=device_id, panel_number=1, detail="with 1 photo")
+    repository.save(order)
+    repository.add_history(ORDER_NO, [HistoryEntry("ali", Action.REPORT_DOWNLOADED, detail="pdf")])
+
+    entries = repository.history(ORDER_NO, None, 10)
+    assert [(e.user, e.action, e.panel_number, e.detail) for e in entries] == [
+        ("ali", Action.REPORT_DOWNLOADED, None, "pdf"),
+        ("ayse", Action.DEVICE_REMOVED, 1, "with 1 photo"),
+        ("ali", Action.ORDER_CREATED, None, None),
+    ]
+    assert [e.action for e in repository.history(ORDER_NO, device_id, 10)] == [Action.DEVICE_REMOVED]
+    assert all(e.at is not None for e in entries)

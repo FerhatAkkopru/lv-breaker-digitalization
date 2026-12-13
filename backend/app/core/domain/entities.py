@@ -31,6 +31,7 @@ from app.core.domain.errors import (
     UnknownPhoto,
 )
 from app.core.domain.fields import DEFAULT_CONFIDENCE_THRESHOLD, Field, FieldStatus, Reading
+from app.core.domain.history import Action, HistoryEntry
 
 
 class DeviceStatus(StrEnum):
@@ -232,6 +233,8 @@ class Order:
     version: int = 0  # set by the repository on every save, used to detect two people saving at once
     last_changed_by: str | None = None  # who made the latest change, shown on the screen
     last_changed_at: datetime | None = None  # set by the repository when it saves
+    # What happened since the order was loaded; the repository writes it with the order and empties it.
+    new_history: list[HistoryEntry] = field(default_factory=list, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not formats.is_valid_order_number(self.order_no):
@@ -239,6 +242,27 @@ class Order:
 
     def record_change(self, user: str) -> None:
         self.last_changed_by = user
+
+    def record(
+        self,
+        user: str,
+        action: Action,
+        *,
+        device_id: UUID | None = None,
+        panel_number: int | None = None,
+        detail: str | None = None,
+    ) -> None:
+        """Note who changed the order and what they did; saved together with the change."""
+        self.last_changed_by = user
+        if panel_number is None and device_id is not None:
+            panel_number = self.panel_of(device_id)
+        self.new_history.append(HistoryEntry(user, action, panel_number, device_id, detail))
+
+    def panel_of(self, device_id: UUID) -> int | None:
+        for number, panel in self.panels.items():
+            if any(device.id == device_id for device in panel.devices):
+                return number
+        return None
 
     @property
     def incomplete_panels(self) -> list[int]:

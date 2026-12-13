@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from app.core.domain.history import Action
 from app.core.ports.order_repository import OrderRepository
 from app.core.use_cases.common import get_order
 
@@ -22,8 +23,13 @@ class ConfirmField:
         expected_version: int | None = None,
     ) -> None:
         order = get_order(self._orders, order_no, expected_version)
-        order.device(device_id).confirm_field(field_name, value, user, accept_invalid_format=accept_invalid_format)
-        order.record_change(user)
+        device = order.device(device_id)
+        device.confirm_field(field_name, value, user, accept_invalid_format=accept_invalid_format)
+        field = device.fields[field_name]
+        detail = f"{field.spec.label}: {field.value or 'not on the label'}"
+        if field.format_override:
+            detail += " (unexpected format kept)"
+        order.record(user, Action.FIELD_CONFIRMED, device_id=device_id, detail=detail)
         self._orders.save(order)
 
 
@@ -34,7 +40,7 @@ class ApproveDevice:
     def execute(self, order_no: str, device_id: UUID, user: str, *, expected_version: int | None = None) -> None:
         order = get_order(self._orders, order_no, expected_version)
         order.device(device_id).approve(user)
-        order.record_change(user)
+        order.record(user, Action.DEVICE_APPROVED, device_id=device_id)
         self._orders.save(order)
 
 
@@ -45,5 +51,5 @@ class ReopenDevice:
     def execute(self, order_no: str, device_id: UUID, *, user: str, expected_version: int | None = None) -> None:
         order = get_order(self._orders, order_no, expected_version)
         order.device(device_id).reopen()
-        order.record_change(user)
+        order.record(user, Action.DEVICE_REOPENED, device_id=device_id)
         self._orders.save(order)

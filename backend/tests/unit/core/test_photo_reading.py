@@ -16,6 +16,7 @@ from app.core.domain.errors import (
     PhotosStillBeingRead,
 )
 from app.core.domain.fields import FieldStatus, Source
+from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField
 from app.core.use_cases.device_photos import AddDevicePhotos, RemovePhoto, RetryPhotoReading
 from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, RemoveDevice, RemovePanel
@@ -463,3 +464,19 @@ def test_removing_a_panel_deletes_the_photo_files_of_all_its_devices(orders, sto
 
     assert orders.get(ORDER_NO).panels == {}
     assert storage.files == {}
+
+
+
+def test_the_reader_signs_its_history_lines_with_what_it_did():
+    orders, storage = InMemoryOrderRepository(), InMemoryPhotoStorage()
+    device_id, (front_id, side_id) = upload(orders, storage)
+    ReadPhoto(orders, storage, FakeOcrReader(STRONG_OCR)).execute(ORDER_NO, device_id, front_id)
+    FailPhotoReading(orders).execute(ORDER_NO, device_id, side_id, "OCR crashed")
+
+    entries = orders.history(ORDER_NO, device_id, 10)
+    assert [(e.user, e.action, e.detail) for e in entries] == [
+        (READER, Action.PHOTO_FAILED, "photo 2: OCR crashed"),
+        (READER, Action.PHOTO_READ, "photo 1: 3 value(s) found"),
+        ("tester", Action.PHOTOS_UPLOADED, "2 photo(s)"),
+        ("tester", Action.DEVICE_ADDED, None),
+    ]

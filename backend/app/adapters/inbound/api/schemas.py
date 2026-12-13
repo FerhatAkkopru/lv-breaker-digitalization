@@ -18,6 +18,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Panel
 from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
+from app.core.domain.history import Action, HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
 
 
@@ -152,6 +153,22 @@ class DeviceMatchResponse(BaseModel):
 
 def device_match_response(match: DeviceMatch) -> DeviceMatchResponse:
     return DeviceMatchResponse(**match.__dict__)
+
+
+class HistoryEntryResponse(BaseModel):
+    at: datetime
+    user: str
+    action: Action
+    panel_number: int | None
+    device_id: UUID | None
+    detail: str | None
+
+
+def history_entry_response(entry: HistoryEntry) -> HistoryEntryResponse:
+    return HistoryEntryResponse(
+        at=entry.at, user=entry.user, action=entry.action, panel_number=entry.panel_number,
+        device_id=entry.device_id, detail=entry.detail,
+    )
 
 
 class ErrorResponse(BaseModel):

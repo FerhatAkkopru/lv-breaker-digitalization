@@ -97,6 +97,14 @@ def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response:
     return _current(services, response, order_no)
 
 
+@router.get("/orders/{order_no}/history", tags=["orders"])
+def get_history(
+    order_no: str, services: ServicesDep, user: CurrentUser, device_id: UUID | None = None
+) -> list[schemas.HistoryEntryResponse]:
+    """Who did what in the order, newest first (at most 200); only one device's entries with `device_id`."""
+    return [schemas.history_entry_response(entry) for entry in services.get_history.execute(order_no, device_id)]
+
+
 @router.get(
     "/orders/{order_no}/report.{file_format}",
     tags=["orders"],
@@ -109,7 +117,7 @@ def get_report(order_no: str, file_format: str, services: ServicesDep, user: Cur
     An order that is not ready gives a draft: the file name ends in `_DRAFT`, every page says so, and the
     `X-Report-Draft` header is `true`. Only approved values are printed.
     """
-    report = services.make_report.execute(order_no, file_format)
+    report = services.make_report.execute(order_no, file_format, user=user)
     return Response(
         report.content,
         media_type=report.media_type,

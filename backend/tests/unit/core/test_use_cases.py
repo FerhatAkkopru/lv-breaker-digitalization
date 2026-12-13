@@ -15,12 +15,13 @@ from app.core.domain.errors import (
     OrderNotFound,
 )
 from app.core.domain.fields import Source
+from app.core.domain.history import Action
 from app.core.ports.ocr_reader import DetectedField
-from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty
+from app.core.use_cases.manage_orders import AddDevice, AddPanel, CreateOrder, MarkPanelEmpty, RemoveDevice
 from app.core.use_cases.device_photos import AddDevicePhotos
 from app.core.use_cases.read_photo import ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice
-from app.core.use_cases.view_orders import SearchDevices
+from app.core.use_cases.view_orders import GetHistory, SearchDevices
 from tests.unit.core.fakes import (
     FakeOcrReader,
     FakeVisionReader,
@@ -209,3 +210,29 @@ def test_search_needs_three_characters_and_looks_only_at_current_values():
     (match,) = SearchDevices(orders).execute(" 3wa1234 ")
     assert (match.panel_number, match.device_number, match.field) == (2, 1, "mlfb")
     assert SearchDevices(orders).execute("3w") == []
+
+
+# --- history ---------------------------------------------------------------
+
+
+def test_every_change_leaves_a_line_in_the_history_newest_first():
+    orders, storage = InMemoryOrderRepository(), InMemoryPhotoStorage()
+    CreateOrder(orders).execute(ORDER_NO, user="ali")
+    AddPanel(orders).execute(ORDER_NO, 3, user="ali")
+    device_id = AddDevice(orders).execute(ORDER_NO, 3, DeviceType.CIRCUIT_BREAKER, user="ayse")
+    ConfirmField(orders).execute(ORDER_NO, device_id, "id_no", "OE/1234", "ayse", accept_invalid_format=True)
+    RemoveDevice(orders, storage).execute(ORDER_NO, device_id, user="ali")
+
+    entries = GetHistory(orders).execute(ORDER_NO)
+    assert [(e.user, e.action, e.panel_number, e.detail) for e in entries] == [
+        ("ali", Action.DEVICE_REMOVED, 3, None),
+        ("ayse", Action.FIELD_CONFIRMED, 3, "ID number: OE/1234 (unexpected format kept)"),
+        ("ayse", Action.DEVICE_ADDED, 3, None),
+        ("ali", Action.PANEL_ADDED, 3, None),
+        ("ali", Action.ORDER_CREATED, None, None),
+    ]
+    assert all(e.at is not None for e in entries)
+    # a removed device's lines stay and can still be asked for
+    assert [e.action for e in GetHistory(orders).execute(ORDER_NO, device_id)] == [
+        Action.DEVICE_REMOVED, Action.FIELD_CONFIRMED, Action.DEVICE_ADDED
+    ]
