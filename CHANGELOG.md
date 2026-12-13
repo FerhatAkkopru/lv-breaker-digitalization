@@ -22,7 +22,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 - `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
   the person asked) while the request waits, with OCR models the API loads in the background when it starts;
   nothing is stored. A sideways label is read again turned only the way a number found already shows. The panel number
-  after a full-width colon ("：3", as the OCR often reads it) is found too, each value says whether it was read reliably
+  after a full-width colon ("：3", as the OCR often reads it) is found too, and its confidence is that of
+  its digits read again alone (0.79 → 1.0 on the sample labels), not of the colon before them, each value says whether it was read reliably
 - The evaluation script tries another confidence threshold with `--threshold`
 - The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
   found where none is expected, and tries a detection size with `--detection-max-side`

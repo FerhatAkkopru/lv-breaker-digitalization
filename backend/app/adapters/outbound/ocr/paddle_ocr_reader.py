@@ -16,6 +16,7 @@ their own text recognizer instead.
 
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -49,7 +50,7 @@ class PaddleTextRecognizer:
         enable_mkldnn: bool = False,
         detection_max_side: int | None = None,
     ) -> None:
-        from paddleocr import PaddleOCR  # heavy import, only when OCR really runs
+        from paddleocr import PaddleOCR, TextRecognition  # heavy import, only when OCR really runs
 
         # PaddleOCR's own default scans the photo at full size, and detection is most of the time spent;
         # a cap on the longest side makes it faster, too small a cap loses small print (measured, README).
@@ -71,6 +72,9 @@ class PaddleTextRecognizer:
             enable_mkldnn=enable_mkldnn,
             **size,
         )
+        # The same recognition model on its own, to read one cut-out line again (see read_line).
+        model = {"model_dir": recognition_model_dir} if recognition_model_dir else {}
+        self._line = TextRecognition(model_name=recognition_model, enable_mkldnn=enable_mkldnn, **model)
 
     def __call__(self, pixels: np.ndarray) -> list[Line]:
         prediction = self._ocr.predict(pixels)[0]
@@ -78,6 +82,11 @@ class PaddleTextRecognizer:
             Line(text=text, score=float(score), box=tuple(int(v) for v in box))
             for text, score, box in zip(prediction["rec_texts"], prediction["rec_scores"], prediction["rec_boxes"])
         ]
+
+    def read_line(self, pixels: np.ndarray) -> tuple[str, float]:
+        """The text of an image that holds one line, without looking for text first (a few ms)."""
+        result = list(self._line.predict(pixels))[0]
+        return result["rec_text"], float(result["rec_score"])
 
 
 def _test_image() -> np.ndarray:
@@ -123,10 +132,15 @@ class PaddleOcrReader:
         return self._read_fields(image, lambda lines: field_rules.extract(device_type, lines), wanted)
 
     def read_panel_label(self, image: bytes) -> list[DetectedField]:
-        """The order number and the panel number on a panel's label (or the order number on a device)."""
-        return self._read_fields(image, panel_label_fields.extract_panel_label, wanted=2)
+        """The order number and the panel number on a panel's label (or the order number on a device).
 
-    def _read_fields(self, image: bytes, extract: Extract, wanted: int) -> list[DetectedField]:
+        The panel number is read again on its own: see _read_digits_alone.
+        """
+        return self._read_fields(image, panel_label_fields.extract_panel_label, wanted=2, alone=("panel_number",))
+
+    def _read_fields(
+        self, image: bytes, extract: Extract, wanted: int, alone: tuple[str, ...] = ()
+    ) -> list[DetectedField]:
         """With fewer than `wanted` fields found on a photo whose text lies on its side, the photo is read
         again turned a quarter: the way a field found already shows, else each way."""
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
@@ -141,6 +155,12 @@ class PaddleOcrReader:
                     turn, found = other, other_found
                 if len(found) == wanted:
                     break
+
+        if alone:
+            turned = pixels if turn == 0 else cv2.rotate(pixels, ROTATIONS[turn])
+            for name in alone:
+                if name in found:
+                    found[name] = self._read_digits_alone(turned, found[name])
 
         height, width = pixels.shape[:2]
         detected = []
@@ -157,6 +177,33 @@ class PaddleOcrReader:
                 )
             )
         return detected
+
+    def _read_digits_alone(self, pixels: np.ndarray, found: Extraction) -> Extraction:
+        """Read a short number again from just its digits, to know how sure the OCR is of the number itself.
+
+        The OCR gives one confidence for a whole line, and a short value shares its line with what comes
+        before it: ": 3" was read as "：3" with 0.79, the colon in doubt, the 3 not (alone: 1.0). The value
+        stands at the right end of its box, so the box is cut down to the width its digits take. The new
+        confidence is kept only if the digits read alone are the same value; otherwise the first stays.
+        """
+        read_line = getattr(self._ensure_recognizer(), "read_line", None)
+        if read_line is None or found.score >= 1.0:
+            return found
+        x1, y1, x2, y2 = found.box
+        height, width = pixels.shape[:2]
+        line_height = y2 - y1
+        # a digit is about half as wide as its line is high; narrower on the second try, should the first
+        # cut still hold part of the colon (then it reads ":1", not "1")
+        for digit_width in (0.6, 0.45):
+            left = max(x2 - int(digit_width * line_height * len(found.value)) - 6, x1, 0)
+            cut = pixels[max(y1 - 4, 0) : min(y2 + 4, height), left : min(x2 + 6, width)]
+            if cut.size == 0:
+                break
+            with self._lock:
+                text, score = read_line(cut)
+            if text.strip() == found.value:
+                return replace(found, score=max(found.score, score))
+        return found
 
     def _read_turned(self, pixels: np.ndarray, extract: Extract, turn: int) -> tuple[list[Line], dict]:
         turned = pixels if turn == 0 else cv2.rotate(pixels, ROTATIONS[turn])

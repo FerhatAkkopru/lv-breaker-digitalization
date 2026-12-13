@@ -102,7 +102,9 @@ order and panel forms. The API reads it while the person waits, with the same ru
 look-alike characters; the photo is not stored. Each number is either read surely (same threshold as device
 fields, nothing changed) or marked for the person to compare with the label. The order number must have 10
 digits; next to *ORDER NUMBER* / *SİPARİŞ* or starting with 7024 it wins over other 10-digit numbers. The
-panel number is the value right of *TEK H. PANO*, with its own confidence. The form stays the review: what is
+panel number is the value right of *TEK H. PANO*. The OCR gives one confidence per line, and a one-digit
+number shares its line with the colon before it (": 3" read as "：3", 0.79 for the doubtful colon), so its
+digits are cut out and read again alone; their confidence counts only if they read as the same number. The form stays the review: what is
 saved is what the person kept, and the history says when that was the number as read.
 
 ## Second opinion from a vision LLM

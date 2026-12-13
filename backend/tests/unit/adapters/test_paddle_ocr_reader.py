@@ -172,7 +172,8 @@ class RecordingPaddleOCR:
 
 
 def test_a_detection_size_is_passed_to_paddleocr_only_when_set(monkeypatch):
-    monkeypatch.setitem(sys.modules, "paddleocr", types.SimpleNamespace(PaddleOCR=RecordingPaddleOCR))
+    fake = types.SimpleNamespace(PaddleOCR=RecordingPaddleOCR, TextRecognition=lambda **options: None)
+    monkeypatch.setitem(sys.modules, "paddleocr", fake)
 
     PaddleTextRecognizer()
     assert "text_det_limit_side_len" not in RecordingPaddleOCR.options  # PaddleOCR's own default: full size
@@ -231,3 +232,42 @@ def test_an_upright_label_without_a_panel_number_is_read_once():
 
     assert [f.name for f in found] == ["order_no"]
     assert recognizer.calls == 1
+
+
+class LabelWithDoubtfulColon(FakeRecognizer):
+    """The panel number's line comes back as "：3" with 0.79; its digits alone read as `alone`."""
+
+    def __init__(self, *alone: tuple[str, float]):
+        lines = [Line("7024012345", 1.0, (10, 10, 200, 40)), Line("TEK H. PANO", 0.99, (10, 60, 120, 90))]
+        super().__init__([*lines, Line("：3", 0.79, (130, 60, 170, 90))])
+        self.alone = list(alone)
+        self.cuts: list[tuple[int, int]] = []
+
+    def read_line(self, pixels: np.ndarray) -> tuple[str, float]:
+        self.cuts.append(pixels.shape[:2])
+        return self.alone.pop(0)
+
+
+def panel_number(recognizer):
+    found = PaddleOcrReader(recognizer, crop_padding=0).read_panel_label(photo())
+    return next(f for f in found if f.name == "panel_number")
+
+
+def test_the_panel_number_takes_the_confidence_of_its_digits_read_alone():
+    recognizer = LabelWithDoubtfulColon(("3", 1.0))
+
+    found = panel_number(recognizer)
+
+    assert (found.value, found.confidence) == ("3", 1.0)
+    assert len(recognizer.cuts) == 1
+
+
+def test_a_cut_that_still_holds_the_colon_is_narrowed_once():
+    recognizer = LabelWithDoubtfulColon((":3", 0.97), ("3", 0.99))
+
+    assert panel_number(recognizer).confidence == 0.99
+    assert recognizer.cuts[1][1] < recognizer.cuts[0][1]  # narrower
+
+
+def test_digits_read_alone_as_another_number_leave_the_first_confidence():
+    assert panel_number(LabelWithDoubtfulColon(("8", 0.99), ("8", 0.99))).confidence == 0.79
