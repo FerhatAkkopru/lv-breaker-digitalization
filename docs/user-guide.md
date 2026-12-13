@@ -1,0 +1,76 @@
+# User guide
+
+For the quality control person who checks the breakers of an order. The screens work on a phone (to take the
+photos at the panel) and on a computer (to review at a desk). Values in this guide are made up.
+
+## 1. Sign in
+
+Open the app and enter your name. Every change you make is recorded under this name. The sun/moon button
+switches between the light and the dark theme (on a phone it is in the menu behind your avatar).
+
+## 2. Find or create the order
+
+**Orders** lists every order with how many of its breakers are approved. Type in the search box to filter
+orders by number, customer or cubicle type. From three characters on, the search also looks for **breakers**
+in every order by ID number, MLFB or yellow label, e.g. `500176` finds the breaker with ID `OE/…500176` and
+tells you its order, panel and position.
+
+**New order** asks for the 10-digit order number, the customer and the cubicle type.
+
+## 3. Panels and breakers
+
+On the order page, **+ Panel** adds the next panel (you can change its number). In each panel, **Add circuit
+breaker** adds a breaker and opens it. A panel without any breaker for the list is marked with **Mark as
+having no devices**; the report then prints the customer's sentence for it.
+
+Something added by mistake is removed with the bin icon (panel: next to its title; breaker: at the top of its
+page), after one more question. Its photos and readings go with it. An approved breaker must be reopened first.
+
+## 4. Photos
+
+On the breaker's page, **Add photos**: on a phone choose the camera, on a computer pick files or drop them on
+the page. Take every label of the breaker: the front type label (MLFB, ID, In), the options (`Z=`), the yellow
+label. Up to five photos at a time.
+
+The photos are read in the background (a few seconds each); you can leave the page. Each thumbnail shows its
+state: a spinner while it is read, a tick when it is read, a red frame if it could not be read (tap it and
+**Try again**). Tap a thumbnail to see the photo large. The bin icon on a thumbnail removes that photo and
+everything read from it, e.g. a photo of the neighbouring breaker.
+
+## 5. Review
+
+The fields of the breaker are listed with their state:
+
+- **Read reliably** (blue): read with high confidence, or OCR and the LLM agree. No action needed, but you can
+  still look and change it.
+- **Needs review** (orange): your decision is needed. The reason is written above the readings.
+- **Confirmed** (green): decided by a person, with their name.
+
+Tap a field to open it. Every different value that was read is a card with the crops of the photos it came
+from (tap a crop to enlarge it, then **Whole photo** for context). Then:
+
+- **Use this value** on the right card (the suggested one is highlighted), or the pencil to correct it first;
+- **Type another value** if no card is right;
+- **Not on the label** for an optional field that the breaker does not have.
+
+If a value does not look like the expected format, you are asked whether to keep it anyway. After each
+decision the next open field opens by itself.
+
+Orange bars at the top warn about the breaker as a whole, e.g. *the photos may show more than one breaker*
+(remove the wrong photo) or *the rated current does not match the MLFB* (check both on the label).
+
+## 6. Approve
+
+When no field needs review and every photo is read, **Approve** at the top becomes active. An approved breaker
+is read-only; **Reopen** makes it editable again (it then needs to be approved again).
+
+## 7. Report
+
+On the order page, **Report → PDF** or **Excel** downloads the customer's list (PL) in their own layout. Until
+every panel is complete the file is a **draft**: it says so on every page and in its name, and breakers that
+are not approved show "ONAY BEKLİYOR" instead of values. The ID cell is green when a person confirmed it.
+
+## 8. History
+
+At the bottom of the order page and of each breaker's page, **History** shows who did what and when: photos
+uploaded and read, values confirmed, approvals, removals and report downloads.
