@@ -14,6 +14,8 @@ from app.core.use_cases.manage_orders import (
     AddDevice,
     AddPanel,
     CreateOrder,
+    DeleteOrder,
+    EditOrder,
     MarkPanelEmpty,
     RemoveDevice,
     RemovePanel,
@@ -32,6 +34,8 @@ class Services:
     search_devices: SearchDevices
     get_history: GetHistory
     create_order: CreateOrder
+    edit_order: EditOrder
+    delete_order: DeleteOrder
     add_panel: AddPanel
     mark_panel_empty: MarkPanelEmpty
     add_device: AddDevice

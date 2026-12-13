@@ -161,7 +161,8 @@ erDiagram
   a save whose version is not the one in the database (another person saved first).
 - **Readings are a JSONB list** on their field: they are shown, never searched. Field values, the things people
   search for (ID, MLFB, yellow label), are ordinary indexed columns.
-- **History** is written in the same transaction as the change it describes and is never changed or deleted.
+- **History** is written in the same transaction as the change it describes and is never changed; it goes
+  only with its order (`ON DELETE CASCADE`), and the deletion of an order is written to the log.
   It has no foreign key to devices, so a removed breaker's history stays.
 
 ## Working together on one order

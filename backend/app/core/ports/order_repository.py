@@ -58,6 +58,14 @@ class OrderRepository(Protocol):
         """Note something that is not a change of the order itself, e.g. a report download."""
         ...
 
+    def delete(self, order_no: str, version: int) -> None:
+        """Delete the order with everything in it: panels, devices, readings, photo records, history.
+
+        Raises ConcurrentModification if the order is no longer at this version (someone changed it after it
+        was loaded), and OrderNotFound if it is gone. The photo files are the caller's to delete.
+        """
+        ...
+
     def save(self, order: Order) -> None:
         """Insert the order or update it, together with its panels and devices, and write
         order.new_history in the same transaction (then empty it).

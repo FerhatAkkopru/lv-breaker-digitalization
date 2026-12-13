@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { iconPlus } from '@siemens/ix-icons/icons'
-import { IxButton, IxEmptyState, IxNumberInput, IxSpinner } from '@siemens/ix-react'
-import type { Order } from '../api/client'
+import { iconPen, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
+import { IxButton, IxEmptyState, IxIconButton, IxNumberInput, IxSpinner } from '@siemens/ix-react'
+import type { Device, Order, OrderDetails } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import HistoryList from '../common/HistoryList'
 import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
+import DeleteOrderRow from './DeleteOrderRow'
 import { DEVICE_TYPE_LABEL } from './labels'
+import OrderDetailsForm from './OrderDetailsForm'
 import PanelCard from './PanelCard'
 import ReportMenu from './ReportMenu'
-import { useOrder, useOrderChange } from './queries'
+import { useDeleteOrder, useOrder, useOrderChange } from './queries'
 
 /** What each device of the order is called on screen, e.g. "Panel 1 · Circuit breaker 2". */
 function deviceNames(order: Order): Map<string, string> {
@@ -24,6 +26,16 @@ function deviceNames(order: Order): Map<string, string> {
       ),
     ),
   )
+}
+
+/** Why the order cannot be deleted now, in words; null when it can. The backend checks the same rules. */
+function deleteBlocker(order: Order): string | null {
+  const devices = order.panels.flatMap((panel) => panel.devices)
+  const approved = devices.filter((device) => device.status === 'approved').length
+  if (approved > 0) return `${approved} approved ${approved === 1 ? 'breaker' : 'breakers'}: reopen before deleting`
+  const busy = (device: Device) => device.second_opinion_pending || device.photos.some((p) => p.status === 'pending')
+  if (devices.some(busy)) return 'Wait until every photo is read'
+  return null
 }
 
 export default function OrderPage() {
@@ -38,11 +50,17 @@ export default function OrderPage() {
     api.addDevice(orderNo, etag, panel, 'circuit_breaker'),
   )
   const removePanel = useOrderChange(orderNo, (api, etag, number: number) => api.removePanel(orderNo, etag, number))
-  const changes = [addPanel, markEmpty, addDevice, removePanel]
+  const editDetails = useOrderChange(orderNo, (api, etag, details: OrderDetails) =>
+    api.editOrder(orderNo, etag, details),
+  )
+  const deleteOrder = useDeleteOrder(orderNo, () => navigate('/orders', { replace: true }))
+  const changes = [addPanel, markEmpty, addDevice, removePanel, editDetails, deleteOrder]
   const busy = changes.some((change) => change.isPending)
   const changeError = changes.find((change) => change.error)?.error
 
   const [addingPanel, setAddingPanel] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [askingDelete, setAskingDelete] = useState(false)
   const [reportError, setReportError] = useState<unknown>(null)
   const [panelNumber, setPanelNumber] = useState<number | undefined>(undefined)
 
@@ -112,6 +130,28 @@ export default function OrderPage() {
                   Panel
                 </IxButton>
               )}
+              <IxIconButton
+                icon={iconPen}
+                variant="subtle-tertiary"
+                aria-label="Edit order details"
+                title="Edit customer and cubicle type"
+                disabled={busy}
+                onClick={() => {
+                  setAskingDelete(false)
+                  setEditing(true)
+                }}
+              />
+              <IxIconButton
+                icon={iconTrashcan}
+                variant="subtle-tertiary"
+                aria-label={`Delete order ${orderNo}`}
+                title={deleteBlocker(data) ?? `Delete order ${orderNo}`}
+                disabled={busy || deleteBlocker(data) !== null}
+                onClick={() => {
+                  setEditing(false)
+                  setAskingDelete(true)
+                }}
+              />
             </>
           )
         }
@@ -125,6 +165,28 @@ export default function OrderPage() {
 
         {data && (
           <>
+            {editing && (
+              <OrderDetailsForm
+                order={data}
+                busy={editDetails.isPending}
+                onCancel={() => setEditing(false)}
+                onSave={(details) => {
+                  changes.forEach((other) => other.reset())
+                  editDetails.mutate(details, { onSuccess: () => setEditing(false) })
+                }}
+              />
+            )}
+            {askingDelete && (
+              <DeleteOrderRow
+                order={data}
+                busy={deleteOrder.isPending}
+                onCancel={() => setAskingDelete(false)}
+                onDelete={() => {
+                  changes.forEach((other) => other.reset())
+                  deleteOrder.mutate()
+                }}
+              />
+            )}
             {addingPanel && (
               <form
                 className="inline-form"

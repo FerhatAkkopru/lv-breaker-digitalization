@@ -79,6 +79,17 @@ class FieldNotConfirmed(DomainError):
         self.field = field
 
 
+class OrderHasApprovedDevices(DomainError):
+    """An order is deleted only without approved work in it: someone checked those breakers."""
+
+    def __init__(self, count: int):
+        super().__init__(
+            f"{count} breaker{'' if count == 1 else 's'} of this order {'is' if count == 1 else 'are'} approved; "
+            "reopen them before deleting the order"
+        )
+        self.count = count
+
+
 class OrderNotFound(DomainError):
     def __init__(self, order_no: str):
         super().__init__(f"order {order_no} does not exist")

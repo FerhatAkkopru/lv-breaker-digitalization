@@ -97,6 +97,30 @@ def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response:
     return _current(services, response, order_no)
 
 
+@router.patch("/orders/{order_no}", tags=["orders"])
+def edit_order(
+    order_no: str,
+    body: schemas.EditOrderRequest,
+    services: ServicesDep,
+    user: CurrentUser,
+    version: ExpectedVersion,
+    response: Response,
+) -> schemas.OrderResponse:
+    """Correct the customer or the cubicle type. The order number cannot change: delete the order instead."""
+    services.edit_order.execute(order_no, body.customer, body.cubicle_type, user=user, expected_version=version)
+    return _current(services, response, order_no)
+
+
+@router.delete("/orders/{order_no}", status_code=status.HTTP_204_NO_CONTENT, tags=["orders"])
+def delete_order(order_no: str, services: ServicesDep, user: CurrentUser, version: ExpectedVersion) -> None:
+    """Delete an order with its panels, devices, photos, readings and history.
+
+    Refused while a breaker is approved (`409 order_has_approved_devices`, reopen it first) or still being read
+    (`409 device_busy`).
+    """
+    services.delete_order.execute(order_no, user=user, expected_version=version)
+
+
 @router.get("/orders/{order_no}/history", tags=["orders"])
 def get_history(
     order_no: str, services: ServicesDep, user: CurrentUser, device_id: UUID | None = None

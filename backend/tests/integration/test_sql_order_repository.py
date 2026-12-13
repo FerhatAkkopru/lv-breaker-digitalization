@@ -7,7 +7,7 @@ import pytest
 from app.adapters.outbound.persistence.sql_order_repository import SqlOrderRepository
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Order, Photo
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Reading, Source
 from app.core.domain.history import Action, HistoryEntry
 
@@ -212,3 +212,21 @@ def test_history_is_written_with_the_order_and_outlives_a_removed_device(reposit
     ]
     assert [e.action for e in repository.history(ORDER_NO, device_id, 10)] == [Action.DEVICE_REMOVED]
     assert all(e.at is not None for e in entries)
+
+
+def test_deleting_an_order_takes_everything_in_it_and_checks_the_version(repository):
+    order = full_order()
+    order.record("ali", Action.ORDER_CREATED)
+    repository.save(order)
+    other = Order("1234567891")
+    repository.save(other)
+
+    with pytest.raises(ConcurrentModification):
+        repository.delete(order.order_no, order.version - 1)
+    repository.delete(order.order_no, order.version)
+
+    assert repository.get(order.order_no) is None
+    assert repository.history(order.order_no, None, 10) == []
+    assert repository.get(other.order_no) is not None  # only that order
+    with pytest.raises(OrderNotFound):
+        repository.delete(order.order_no, order.version)

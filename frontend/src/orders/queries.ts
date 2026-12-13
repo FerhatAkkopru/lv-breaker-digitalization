@@ -64,6 +64,27 @@ export function useCreateOrder() {
 }
 
 /**
+ * Deletes the order on screen (with the ETag it was shown with) and forgets it. `onDeleted` leaves its page
+ * first: forgotten while still shown, the order would be asked for again and answer 404.
+ */
+export function useDeleteOrder(orderNo: string, onDeleted: () => void) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => {
+      const onScreen = queryClient.getQueryData<Versioned<Order>>(orderKeys.detail(orderNo))
+      if (!onScreen) throw new Error('The order is not loaded yet.')
+      return api.deleteOrder(orderNo, onScreen.etag)
+    },
+    onSuccess: () => {
+      onDeleted()
+      queryClient.removeQueries({ queryKey: orderKeys.detail(orderNo) })
+      return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
+    },
+  })
+}
+
+/**
  * A change to an order. It always sends the ETag of the version currently on screen, so a change
  * decided on an outdated view is refused by the backend (412) instead of overwriting someone else's.
  * The answer is the whole updated order, which replaces the cached one.

@@ -20,6 +20,7 @@ from app.core.domain.errors import (
     DuplicatePanel,
     InvalidOrderNumber,
     InvalidPanelNumber,
+    OrderHasApprovedDevices,
     PanelHasDevices,
     PanelMarkedEmpty,
     PanelNotFound,
@@ -263,6 +264,30 @@ class Order:
             panel_number = self.panel_of(device_id)
         self.new_history.append(HistoryEntry(user, action, panel_number, device_id, detail))
 
+    def edit_details(self, customer: str, cubicle_type: str) -> list[str]:
+        """Correct the customer or the cubicle type; returns what changed, in words, for the history.
+
+        The order number is the order's identity (in links, the report's file name and the history), so it is
+        not edited: an order created with a wrong number is deleted and created again.
+        """
+        changes = []
+        for label, name, value in (("customer", "customer", customer), ("cubicle type", "cubicle_type", cubicle_type)):
+            value = value.strip()
+            if value != getattr(self, name):
+                setattr(self, name, value)
+                changes.append(f"{label}: {_short(value) or '(empty)'}")
+        return changes
+
+    def ensure_deletable(self) -> list[Device]:
+        """An order can be deleted unless a person approved one of its breakers (reopen them first) or the reading
+        worker may still write to one; returns its devices, so their photo files can go too."""
+        devices = [device for panel in self.panels.values() for device in panel.devices]
+        if approved := [device for device in devices if device.is_approved]:
+            raise OrderHasApprovedDevices(len(approved))
+        for device in devices:
+            device.ensure_removable()
+        return devices
+
     def panel_of(self, device_id: UUID) -> int | None:
         for number, panel in self.panels.items():
             if any(device.id == device_id for device in panel.devices):
@@ -313,3 +338,8 @@ class Order:
             return self.panels[number]
         except KeyError:
             raise PanelNotFound(number) from None
+
+
+def _short(text: str, limit: int = 60) -> str:
+    """A value as the history shows it: long ones cut, so a line stays readable (and within its column)."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"

@@ -12,10 +12,15 @@ switches between the light and the dark theme (on a phone it is in the menu behi
 
 **Orders** lists every order with how many of its breakers are approved. Type in the search box to filter
 orders by number, customer or cubicle type. From three characters on, the search also looks for **breakers**
-in every order by ID number, MLFB or yellow label, e.g. `500176` finds the breaker with ID `OE/…500176` and
+in every order by ID number, MLFB or yellow label, e.g. `789012` finds the breaker with ID `OE/123456789012` and
 tells you its order, panel and position.
 
 **New order** asks for the 10-digit order number, the customer and the cubicle type.
+
+On the order page, the pen next to **+ Panel** corrects the customer or the cubicle type. The order number
+cannot change; an order created with a wrong number is deleted with the bin icon next to it and created again.
+To delete, type the order number: the order goes with its panels, breakers, photos and history, and cannot be
+brought back. An order with approved breakers is deleted only after they are reopened.
 
 ## 3. Panels and breakers
 
@@ -35,7 +40,8 @@ label. Up to five photos at a time.
 The photos are read in the background (a few seconds each); you can leave the page. Each thumbnail shows its
 state: a spinner while it is read, a tick when it is read, a red frame if it could not be read (tap it and
 **Try again**). Tap a thumbnail to see the photo large. The bin icon on a thumbnail removes that photo and
-everything read from it, e.g. a photo of the neighbouring breaker.
+everything read from it, e.g. a photo of the neighbouring breaker. For a few seconds the photo stays greyed out
+with **Undo** below it; only then is it really removed. Leaving the page sends the removal at once.
 
 ## 5. Review
 

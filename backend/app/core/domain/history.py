@@ -12,6 +12,7 @@ from uuid import UUID
 
 class Action(StrEnum):
     ORDER_CREATED = "order_created"
+    ORDER_EDITED = "order_edited"
     PANEL_ADDED = "panel_added"
     PANEL_MARKED_EMPTY = "panel_marked_empty"
     PANEL_REMOVED = "panel_removed"

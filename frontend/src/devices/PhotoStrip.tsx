@@ -1,8 +1,9 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { iconError, iconPhotoCameraAdd, iconSuccess, iconTrashcan } from '@siemens/ix-icons/icons'
+import { iconError, iconPhotoCameraAdd, iconSuccess, iconTrashcan, iconUndo } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxProgressIndicator, IxSpinner } from '@siemens/ix-react'
 import type { Photo } from '../api/client'
 import AuthImage from '../common/AuthImage'
+import { UNDO_SECONDS } from './useDelayedRemoval'
 
 const MAX_PHOTOS = 5 // PHOTOS_PER_UPLOAD in the backend, which checks it as well
 const ACCEPTED = ['image/jpeg', 'image/png']
@@ -18,9 +19,11 @@ interface Props {
   onUpload: (files: File[]) => void
   onRejected: (message: string) => void
   onOpen: (index: number) => void
-  /** Removes a photo with what was read from it; asked once more before it happens. */
+  /** Removes a photo with what was read from it, after a few seconds in which it can be undone. */
   onRemove: (photoId: string) => void
-  removing: boolean
+  /** Photos removed a moment ago, still waiting for their removal to be sent. */
+  removed: string[]
+  onUndoRemove: (photoId: string) => void
 }
 
 /**
@@ -38,12 +41,11 @@ export default function PhotoStrip({
   onRejected,
   onOpen,
   onRemove,
-  removing,
+  removed,
+  onUndoRemove,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  const [asking, setAsking] = useState<string | null>(null) // the photo the "remove?" question is about
-  const askingIndex = photos.findIndex((photo) => photo.id === asking)
 
   function take(list: FileList | null) {
     const files = [...(list ?? [])]
@@ -84,7 +86,13 @@ export default function PhotoStrip({
         {photos.map((photo, index) => (
           <div
             key={photo.id}
-            className={`photo-thumb photo-thumb--${photo.status}${photo.id === asking ? ' photo-thumb--asking' : ''}`}
+            className={[
+              'photo-thumb',
+              `photo-thumb--${photo.status}`,
+              removed.includes(photo.id) && 'photo-thumb--removed',
+            ]
+              .filter(Boolean)
+              .join(' ')}
           >
             <button
               type="button"
@@ -101,14 +109,13 @@ export default function PhotoStrip({
               {photo.status === 'failed' && <IxIcon name={iconError} size="16" />}
             </span>
             {/* A photo still being read cannot be removed: its readings would come back (the backend refuses it). */}
-            {canAdd && photo.status !== 'pending' && (
+            {canAdd && photo.status !== 'pending' && !removed.includes(photo.id) && (
               <button
                 type="button"
                 className="photo-thumb__remove"
                 aria-label={`Remove photo ${index + 1}`}
                 title="Remove this photo"
-                disabled={removing}
-                onClick={() => setAsking(photo.id)}
+                onClick={() => onRemove(photo.id)}
               >
                 <IxIcon name={iconTrashcan} size="12" />
               </button>
@@ -129,26 +136,20 @@ export default function PhotoStrip({
         />
       </div>
 
-      {askingIndex >= 0 && (
-        <div className="confirm-row" role="alert">
-          <span>Remove photo {askingIndex + 1} and everything read from it? Values you confirmed stay.</span>
-          <span className="confirm-row__actions">
-            <IxButton variant="subtle-secondary" onClick={() => setAsking(null)}>
-              Cancel
+      {removed.map((id) => {
+        const index = photos.findIndex((photo) => photo.id === id)
+        if (index < 0) return null
+        return (
+          <div key={id} className="undo-row" role="status">
+            <span>Photo {index + 1} removed, with everything read from it.</span>
+            <IxButton variant="secondary" icon={iconUndo} onClick={() => onUndoRemove(id)}>
+              Undo
             </IxButton>
-            <IxButton
-              variant="danger-primary"
-              disabled={removing}
-              onClick={() => {
-                onRemove(photos[askingIndex].id)
-                setAsking(null)
-              }}
-            >
-              Remove photo
-            </IxButton>
-          </span>
-        </div>
-      )}
+            {/* shrinks over the seconds left to undo */}
+            <span className="undo-row__time" style={{ animationDuration: `${UNDO_SECONDS}s` }} aria-hidden="true" />
+          </div>
+        )
+      })}
 
       {progress !== null && (
         <IxProgressIndicator

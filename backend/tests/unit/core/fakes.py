@@ -8,7 +8,7 @@ from uuid import UUID
 
 from app.core.domain.device_types import DeviceType, FieldSpec
 from app.core.domain.entities import Order
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.history import HistoryEntry
 from app.core.ports.ocr_reader import DetectedField
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
@@ -66,6 +66,15 @@ class InMemoryOrderRepository:
                             )
                             break
         return matches[:limit]
+
+    def delete(self, order_no: str, version: int) -> None:
+        stored = self._orders.get(order_no)
+        if stored is None:
+            raise OrderNotFound(order_no)
+        if stored.version != version:
+            raise ConcurrentModification(order_no)
+        del self._orders[order_no]
+        self._history.pop(order_no, None)
 
     def save(self, order: Order) -> None:
         stored = self._orders.get(order.order_no)

@@ -35,6 +35,9 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 2.4 | Add panel 1, then panel 1 again | The second is refused | |
 | 2.5 | Add panel 2, **Mark as having no devices** | Panel 2 is *Complete* without devices | |
 | 2.6 | Add panel 3, remove it with the bin icon (answer the question) | Panel 3 is gone; history: "removed panel 3" | |
+| 2.7 | Pen next to **+ Panel**: change the customer, **Save** | The new customer under the title; history: "corrected the order: customer: …"; the order number cannot be edited | |
+| 2.8 | New order `1234567899`, then its bin icon; type `123` | **Delete order** stays off until the whole number is typed | |
+| 2.9 | Type `1234567899`, **Delete order** | Back on the order list, the order is gone | |
 
 ## 3. Photos and reading
 
@@ -71,11 +74,14 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | # | Do | Expect | ✓ |
 |---|---|---|---|
 | 5.1 | Upload the photo of the **other** breaker | An orange bar: the photos may show more than one breaker, naming the photos; the ID field shows two cards | |
-| 5.2 | Remove that photo (bin on its thumbnail, answer the question) | The bar and its card are gone; the field is decided from the rest | |
-| 5.3 | Try to remove a photo while it is being read | Refused: it is still being read | |
-| 5.4 | Confirm a value that only one photo shows, then remove that photo | The field needs review again, the value waits in the input with "The photo this value was read from was removed…"; history: "decision to check again: …" | |
-| 5.5 | Confirm a value two photos show, remove one of them | The decision stays | |
-| 5.6 | Type a value yourself, then remove a photo | The typed value stays | |
+| 5.2 | Remove that photo (bin on its thumbnail) | The photo greys out, "Photo N removed … Undo" with a bar running out | |
+| 5.3 | **Undo** before the bar runs out | The photo is back as it was; nothing was sent, no history line | |
+| 5.4 | Remove it again and wait | The photo, the orange bar and its card are gone; the field is decided from the rest | |
+| 5.5 | Remove a photo and go back to the order at once | The removal still happens (check the breaker again) | |
+| 5.6 | Look at a photo while it is being read | No bin icon: it cannot be removed until it is read | |
+| 5.7 | Confirm a value that only one photo shows, then remove that photo | The field needs review again, the value waits in the input with "The photo this value was read from was removed…"; history: "decision to check again: …" | |
+| 5.8 | Confirm a value two photos show, remove one of them | The decision stays | |
+| 5.9 | Type a value yourself, then remove a photo | The typed value stays | |
 
 ## 6. Approve, reopen, remove
 
@@ -83,7 +89,7 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 |---|---|---|---|
 | 6.1 | **Approve** while a field needs review | Off, with the reason on hover | |
 | 6.2 | Decide every field, **Approve** | *Approved by ali*; nothing can be changed, photos cannot be added or removed | |
-| 6.3 | Try to remove the approved breaker | Refused: reopen it first | |
+| 6.3 | Try to remove the approved breaker, then to delete the order | Both off, saying to reopen first | |
 | 6.4 | **Reopen**, change a value, approve again | Works; history shows reopen and the new approval | |
 | 6.5 | Add a second breaker by mistake, remove it | It is gone with its photos; *Circuit breaker 2* becomes 1 if the first is removed | |
 

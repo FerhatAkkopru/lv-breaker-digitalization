@@ -127,13 +127,20 @@ attribute picks one. The choice is kept in the browser; without one, the system 
 script (`public/theme.js`, a file so the Content-Security-Policy can forbid inline scripts) applies it before the first paint, so the page never flashes in the wrong colours. The
 app's own styles use only theme tokens (plus a light petrol tint in the light theme), so both schemes follow.
 
-**Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail, after one
-more question. The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
+**Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail. For six
+seconds it can be undone: the screen waits before it sends the removal, so undoing only forgets the request
+and nothing has to be put back (leaving the page sends it at once). The photo, its file and everything read from it, by OCR and by the LLM, go; every field is
 decided again from the readings left, so a conflict caused by the wrong photo goes with it. A value a person
 confirmed stays, unless they took it from a reading of that photo alone: then it goes back to review (the
 value waits in the input to be checked), and the history says which field. A photo still being read cannot be removed (its
 readings would come back), and neither can a photo of an approved device. The record is saved before the file
 is deleted, so a failure can leave a file without a record, never a record without its file.
+
+**Correcting and deleting an order:** the customer and the cubicle type can be corrected; the history says what
+changed. The order number is the order's identity (links, report file names, history), so it is not edited: an
+order with a wrong number is deleted and created again. Deleting needs the order number typed in, takes the
+order with its panels, breakers, photos, readings and history (the deletion itself goes to the log), and is
+refused while a breaker is approved or still being read.
 
 **Removing panels and devices:** a panel or a breaker added by mistake can be removed, after one more
 question, with its photos, their files and everything read from them; a panel goes with all its breakers or
@@ -146,12 +153,13 @@ from its readings again (`DELETE .../fields/{name}/confirmation`).
 
 **History:** every change writes a line saying who did what and when: photos uploaded, read or removed,
 values confirmed (with the value) or taken back, approvals, removals and report downloads. The line is written in the same
-transaction as the change, so the history and the order can never disagree, and it is never edited. A removed
+transaction as the change, so the history and the order can never disagree; it is never edited, and goes
+only when its order is deleted. A removed
 breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle; on the order
 page each line names its breaker.
 
 **Search:** besides filtering the order list, the search box finds breakers in every order by part of their
-ID number, MLFB or yellow label ("which panel holds ...500176?"), from three characters on. Only decided
+ID number, MLFB or yellow label ("which panel holds ...789012?"), from three characters on. Only decided
 values are searched, not readings nobody kept; `%` and `_` are searched as they are.
 
 **Photos of another breaker:** a check no single field can make. Different ID numbers (or MLFBs) read on

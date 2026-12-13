@@ -20,10 +20,12 @@ import FieldReview, { type Decision } from './FieldReview'
 import PhotoStrip from './PhotoStrip'
 import PhotoViewer from './PhotoViewer'
 import SecondOpinionBar from './SecondOpinionBar'
+import { useDelayedRemoval } from './useDelayedRemoval'
 
 /** Why the device cannot be approved yet, in words; null when it can. The backend checks the same rules. */
-function approveBlocker(device: Device, waiting: number): string | null {
+function approveBlocker(device: Device, waiting: number, removing: number): string | null {
   const open = device.fields_needing_review.length
+  if (removing > 0) return 'Wait until the removed photo is gone, or undo it'
   if (waiting > 0) return `Wait until ${waiting === 1 ? 'the photo is' : `all ${waiting} photos are`} read`
   if (device.photos.length === 0) return 'Add photos of the labels first'
   if (open > 0) return `${open} ${open === 1 ? 'field needs' : 'fields need'} your decision`
@@ -62,6 +64,7 @@ export default function DevicePage() {
   const askAgain = useOrderChange(orderNo, (api, etag) => api.askSecondOpinion(orderNo, etag, deviceId))
   const removeDevice = useOrderChange(orderNo, (api, etag) => api.removeDevice(orderNo, etag, deviceId))
   const changes = [upload, retry, remove, confirm, undo, approve, reopen, askAgain, removeDevice]
+  const removal = useDelayedRemoval((photoId) => remove.mutateAsync(photoId))
   // A value refused for its format is answered inside the field's panel, and an approval refused because of
   // open fields gets its own message below; everything else is shown as the usual error bar.
   const changeError = changes
@@ -115,7 +118,7 @@ export default function DevicePage() {
       : []
   const refusedLabels = refusedFields.map((name) => fields.find((field) => field.name === name)?.label ?? name)
 
-  const blocker = device ? approveBlocker(device, waiting) : null
+  const blocker = device ? approveBlocker(device, waiting, removal.waiting.length) : null
   const identity = device ? deviceIdentity(device) : []
   const busy = approve.isPending || reopen.isPending || confirm.isPending
 
@@ -309,11 +312,12 @@ export default function DevicePage() {
               onUpload={startUpload}
               onRejected={setRejected}
               onOpen={setViewing}
-              removing={remove.isPending}
+              removed={removal.waiting}
               onRemove={(photoId) => {
                 resetAll()
-                remove.mutate(photoId)
+                removal.remove(photoId)
               }}
+              onUndoRemove={removal.undo}
             />
 
             {device.photos.length > 0 && (

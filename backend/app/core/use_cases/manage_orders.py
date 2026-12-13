@@ -1,5 +1,5 @@
-"""Setting up an order: the order itself, its panels and the devices in each panel, and taking a panel or a
-device out again when it was added by mistake."""
+"""Setting up an order: the order itself, its panels and the devices in each panel, correcting its details,
+and taking a panel, a device or the whole order out again when it was added by mistake."""
 
 import logging
 from uuid import UUID
@@ -26,6 +26,44 @@ class CreateOrder:
         order.record(user, Action.ORDER_CREATED)
         self._orders.save(order)
         return order
+
+
+class EditOrder:
+    """A person corrects the customer or the cubicle type; the history says what changed."""
+
+    def __init__(self, orders: OrderRepository):
+        self._orders = orders
+
+    def execute(
+        self, order_no: str, customer: str, cubicle_type: str, *, user: str, expected_version: int | None = None
+    ) -> None:
+        order = get_order(self._orders, order_no, expected_version)
+        if changes := order.edit_details(customer, cubicle_type):
+            order.record(user, Action.ORDER_EDITED, detail="; ".join(changes))
+            self._orders.save(order)
+
+
+class DeleteOrder:
+    """A person deletes an order created by mistake, with everything in it.
+
+    Refused while a breaker is approved (someone's checked work: reopen it first) or still being read. The
+    order's history goes with it, so the deletion itself is written to the log.
+    """
+
+    def __init__(self, orders: OrderRepository, storage: PhotoStorage):
+        self._orders = orders
+        self._storage = storage
+
+    def execute(self, order_no: str, *, user: str, expected_version: int | None = None) -> None:
+        order = get_order(self._orders, order_no, expected_version)
+        devices = order.ensure_deletable()
+        self._orders.delete(order.order_no, order.version)
+        photos = sum(len(device.photos) for device in devices)
+        log.info(
+            "order %s deleted by %s with %d panels, %d devices, %d photos",
+            order.order_no, user, len(order.panels), len(devices), photos,
+        )
+        _delete_photo_files(self._storage, devices)
 
 
 class AddPanel:

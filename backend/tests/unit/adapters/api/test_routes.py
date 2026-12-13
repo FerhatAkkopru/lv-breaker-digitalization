@@ -26,6 +26,8 @@ from app.core.use_cases.manage_orders import (
     AddDevice,
     AddPanel,
     CreateOrder,
+    DeleteOrder,
+    EditOrder,
     MarkPanelEmpty,
     RemoveDevice,
     RemovePanel,
@@ -87,6 +89,8 @@ def client(tmp_path) -> Client:
         search_devices=SearchDevices(orders),
         get_history=GetHistory(orders),
         create_order=CreateOrder(orders),
+        edit_order=EditOrder(orders),
+        delete_order=DeleteOrder(orders, photos),
         add_panel=AddPanel(orders),
         mark_panel_empty=MarkPanelEmpty(orders),
         add_device=AddDevice(orders),
@@ -348,6 +352,32 @@ def test_device_is_approved_only_after_the_open_field_is_confirmed(client):
     assert approved.status_code == 200
     assert device_of(approved.json())["status"] == "approved"
     assert approved.json()["is_ready_for_report"]
+
+
+def test_the_details_of_an_order_can_be_corrected(client):
+    created = client.post("/api/orders", json={"order_no": ORDER, "customer": "Old"}, headers=ALI)
+
+    edited = client.patch(
+        f"/api/orders/{ORDER}",
+        json={"customer": "New", "cubicle_type": "S8"},
+        headers=as_ali(created.headers["ETag"]),
+    )
+
+    assert edited.status_code == 200
+    assert (edited.json()["customer"], edited.json()["cubicle_type"]) == ("New", "S8")
+    number = client.patch(f"/api/orders/{ORDER}", json={"order_no": "1"}, headers=as_ali(edited.headers["ETag"]))
+    assert number.status_code == 422  # the order number is not editable
+
+
+def test_an_order_can_be_deleted(client):
+    device_id, etag = order_with_device(client)
+
+    assert client.delete(f"/api/orders/{ORDER}", headers=ALI).status_code == 428  # without If-Match
+    deleted = client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag))
+
+    assert deleted.status_code == 204
+    assert client.get(f"/api/orders/{ORDER}", headers=ALI).status_code == 404
+    assert client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag)).status_code == 404
 
 
 def test_a_decision_on_a_field_can_be_taken_back(client):

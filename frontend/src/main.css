@@ -687,9 +687,11 @@ h3 {
   border-color: var(--si-sys-color-text-critical);
 }
 
-.photo-thumb--asking {
-  border-color: #d72339;
-  box-shadow: 0 0 0 2px rgb(215 35 57 / 0.35);
+/* removed a moment ago; can still be undone */
+.photo-thumb--removed {
+  opacity: 0.35;
+  filter: grayscale(1);
+  border-style: dashed;
 }
 
 .photo-thumb__open {
@@ -776,6 +778,53 @@ h3 {
   border: 1px solid rgb(215 35 57 / 0.6);
   background-color: var(--surface);
   font-size: 0.875rem;
+}
+
+/* a question that needs an answer typed in, e.g. the order number before deleting the order */
+.confirm-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.confirm-row--stacked ix-input {
+  max-width: 20rem;
+}
+
+/* "Photo 2 removed. Undo", with a bar that runs out when the removal is sent */
+.undo-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--si-sys-color-border-accent, var(--si-sys-color-text-accent));
+  overflow: hidden;
+}
+
+.undo-row__time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--si-sys-color-border-accent, var(--si-sys-color-text-accent));
+  transform-origin: left;
+  animation: undo-time linear forwards;
+}
+
+@keyframes undo-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-row__time {
+    display: none;
+  }
 }
 
 .confirm-row__actions {

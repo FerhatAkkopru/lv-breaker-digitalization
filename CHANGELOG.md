@@ -11,6 +11,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 - History: who did what and when (uploads, readings, decisions with their values, approvals, removals, report
   downloads), written with each change and never edited; `GET /api/orders/{order_no}/history` and a "History"
   section on the order and breaker pages; on the order page each line names its breaker
+- Correct an order's customer or cubicle type (`PATCH /api/orders/{order_no}`), and delete an order with
+  everything in it (`DELETE /api/orders/{order_no}`, the number typed in to confirm); refused while a breaker
+  is approved or being read
 - Take a decision on a field back (`DELETE .../fields/{name}/confirmation`, **Undo choice** on the chosen card):
   the field is decided from its readings again
 - Breaker search across all orders by part of the ID number, MLFB or yellow label (`GET /api/devices?q=`),
@@ -29,6 +32,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 - The iX components are a separate, long-cached file; images are fetched once and shared between thumbnails,
   cards and viewers
 - OCR results no longer carry an unused copy of each crop; crops are cut from the stored photo when needed
+- Removing a photo can be undone for six seconds instead of being asked about first; nothing is sent until then
 - Removing a photo takes back a decision that rested on that photo alone (a value read only there): the field
   goes back to review with the value offered to check, and the history names it. Typed values stay
 

@@ -90,10 +90,21 @@ export interface paths {
         get: operations["get_order_api_orders__order_no__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Order
+         * @description Delete an order with its panels, devices, photos, readings and history.
+         *
+         *     Refused while a breaker is approved (`409 order_has_approved_devices`, reopen it first) or still being read
+         *     (`409 device_busy`).
+         */
+        delete: operations["delete_order_api_orders__order_no__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit Order
+         * @description Correct the customer or the cubicle type. The order number cannot change: delete the order instead.
+         */
+        patch: operations["edit_order_api_orders__order_no__patch"];
         trace?: never;
     };
     "/api/orders/{order_no}/history": {
@@ -428,7 +439,7 @@ export interface components {
          * Action
          * @enum {string}
          */
-        Action: "order_created" | "panel_added" | "panel_marked_empty" | "panel_removed" | "device_added" | "device_removed" | "photos_uploaded" | "photo_read" | "photo_failed" | "photo_retried" | "photo_removed" | "second_opinion" | "field_confirmed" | "field_undone" | "device_approved" | "device_reopened" | "report_downloaded";
+        Action: "order_created" | "order_edited" | "panel_added" | "panel_marked_empty" | "panel_removed" | "device_added" | "device_removed" | "photos_uploaded" | "photo_read" | "photo_failed" | "photo_retried" | "photo_removed" | "second_opinion" | "field_confirmed" | "field_undone" | "device_approved" | "device_reopened" | "report_downloaded";
         /** AddDeviceRequest */
         AddDeviceRequest: {
             device_type: components["schemas"]["DeviceType"];
@@ -548,6 +559,13 @@ export interface components {
             code: "mixed_photos";
             /** Message */
             message: string;
+        };
+        /** EditOrderRequest */
+        EditOrderRequest: {
+            /** Customer */
+            customer: string;
+            /** Cubicle Type */
+            cubicle_type: string;
         };
         /** ErrorResponse */
         ErrorResponse: {
@@ -918,6 +936,92 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_order_api_orders__order_no__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_order_api_orders__order_no__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                order_no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditOrderRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

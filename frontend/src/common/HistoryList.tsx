@@ -10,6 +10,7 @@ import { localTime, READER } from './format'
 /** What each kind of line says; the entry's detail (a value, a photo number, a file type) follows it. */
 const SAID: Record<HistoryEntry['action'], (panel: string) => string> = {
   order_created: () => 'created the order',
+  order_edited: () => 'corrected the order',
   panel_added: (panel) => `added ${panel}`,
   panel_marked_empty: (panel) => `marked ${panel} as having no devices`,
   panel_removed: (panel) => `removed ${panel}`,

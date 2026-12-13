@@ -18,7 +18,7 @@ from sqlalchemy import Connection, Engine, delete, distinct, func, insert, selec
 from app.adapters.outbound.persistence.tables import devices, fields, history, orders, panels, photos
 from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, DeviceStatus, Order, Panel, Photo, PhotoStatus
-from app.core.domain.errors import ConcurrentModification
+from app.core.domain.errors import ConcurrentModification, OrderNotFound
 from app.core.domain.fields import Field, FieldStatus, Reading, Source
 from app.core.domain.history import Action, HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
@@ -160,6 +160,22 @@ class SqlOrderRepository:
                         value=row.value,
                     )
         return list(matches.values())[:limit]
+
+    # --- delete -----------------------------------------------------------
+
+    def delete(self, order_no: str, version: int) -> None:
+        with self._engine.begin() as conn:
+            stored = conn.execute(
+                select(orders.c.version, orders.c.updated_by, orders.c.updated_at)
+                .where(orders.c.order_no == order_no)
+                .with_for_update()
+            ).one_or_none()
+            if stored is None:
+                raise OrderNotFound(order_no)
+            if stored.version != version:
+                raise ConcurrentModification(order_no, stored.updated_by, stored.updated_at)
+            # panels, devices, photos, fields, history and reading jobs go with it (ON DELETE CASCADE)
+            conn.execute(delete(orders).where(orders.c.order_no == order_no))
 
     # --- save -------------------------------------------------------------
 

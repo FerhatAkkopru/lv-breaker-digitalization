@@ -35,6 +35,11 @@ class CreateOrderRequest(Request):
     cubicle_type: str = Field(default="", max_length=100)
 
 
+class EditOrderRequest(Request):
+    customer: str = Field(max_length=200)
+    cubicle_type: str = Field(max_length=100)
+
+
 class AddPanelRequest(Request):
     number: int = Field(ge=1, le=9999)
 
@@ -97,7 +102,7 @@ class PhotoResponse(BaseModel):
 
 
 class DeviceWarningResponse(BaseModel):
-    code: Literal["mixed_photos", "rating_mismatch"]
+    code: Literal["mixed_photos"]
     message: str
 
 
