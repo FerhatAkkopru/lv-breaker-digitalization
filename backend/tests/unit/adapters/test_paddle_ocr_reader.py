@@ -188,3 +188,34 @@ def test_a_panel_label_is_read_with_its_own_rules():
 
     assert (found["order_no"].value, found["panel_number"].value) == ("7024012345", "12")
     assert found["panel_number"].box == (10, 60, 300, 90)
+
+
+class SidewaysPanelLabel:
+    """A label on its side; the order number reads only once the photo is turned a quarter clockwise."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, pixels: np.ndarray) -> list[Line]:
+        self.calls += 1
+        if pixels.shape[0] > pixels.shape[1]:  # turned: 400 high, 300 wide
+            return [Line("Order Number", 0.99, (20, 20, 200, 50)), Line("7024012345", 0.99, (20, 60, 200, 90))]
+        return [Line("4205", 0.6, (100, 20, 125, 200)), Line("Nr", 0.6, (140, 30, 165, 220))]
+
+
+def test_a_sideways_label_stops_turning_once_a_number_is_read():
+    recognizer = SidewaysPanelLabel()
+
+    found = PaddleOcrReader(recognizer, crop_padding=0).read_panel_label(photo(400, 300))
+
+    assert [(f.name, f.value, f.turn) for f in found] == [("order_no", "7024012345", 1)]
+    assert recognizer.calls == 2  # as it was, then a quarter turn; no panel number, so not the other way too
+
+
+def test_a_label_read_as_it_is_is_not_turned_for_a_missing_panel_number():
+    sideways_lines = [Line("Order Number 7024012345", 0.99, (100, 20, 130, 300)), Line("x", 0.5, (150, 20, 170, 200))]
+    recognizer = FakeRecognizer(sideways_lines)  # tall boxes, but the number reads already
+
+    PaddleOcrReader(recognizer, crop_padding=0).read_panel_label(photo(400, 300))
+
+    assert recognizer.calls == 1

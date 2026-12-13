@@ -13,6 +13,7 @@ Run locally (database running, migrations applied):
 
 import logging
 import os
+import threading
 from datetime import timedelta
 
 import pydantic_ai
@@ -54,12 +55,13 @@ from app.settings import Settings
 log = logging.getLogger(__name__)
 
 
-def build_services(settings: Settings) -> Services:
+def build_services(settings: Settings, panel_labels: PaddleOcrReader | None = None) -> Services:
     """Wire the real adapters into the API's use cases.
 
     Device photos are read by the reading worker, never here. The API reads one kind of photo itself: a
     panel's label, to fill in the form for a new order or panel while the person waits (models load on the
-    first such photo). It talks to the LLM only when a person asks again for a second opinion.
+    first such photo unless create() has loaded them already). It talks to the LLM only when a person asks
+    again for a second opinion.
     """
     orders = SqlOrderRepository(create_database_engine(settings.database_url))
     photos = LocalPhotoStorage(settings.photo_dir, max_bytes=settings.photo_max_bytes, max_side=settings.photo_max_side)
@@ -91,7 +93,7 @@ def build_services(settings: Settings) -> Services:
         ask_second_opinion=(
             AskSecondOpinion(orders, photos, vision, settings.ocr_confidence_threshold) if vision else None
         ),
-        read_panel_label=ReadPanelLabel(build_ocr(settings), photos, settings.ocr_confidence_threshold),
+        read_panel_label=ReadPanelLabel(panel_labels or build_ocr(settings), photos, settings.ocr_confidence_threshold),
         photos_per_upload=settings.photos_per_upload,
         photo_max_bytes=settings.photo_max_bytes,
     )
@@ -141,4 +143,19 @@ def create() -> FastAPI:
     """Application factory for uvicorn (--factory): settings are read when the server starts."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env(os.environ)
-    return create_app(build_services(settings))
+    panel_labels = build_ocr(settings)
+    # The server stays up, so the models are loaded once at start rather than on the first panel label photo,
+    # where the person would wait for them. In the background: the API answers meanwhile, and a panel label
+    # sent before they are ready waits for them.
+    threading.Thread(target=_load_models, args=(panel_labels,), name="ocr-warm-up", daemon=True).start()
+    return create_app(build_services(settings, panel_labels))
+
+
+def _load_models(reader: PaddleOcrReader) -> None:
+    log.info("loading OCR models for panel labels")
+    try:
+        reader.warm_up()
+    except Exception:  # the API still serves everything else; reading a panel label will show the error
+        log.exception("OCR models for panel labels could not be loaded")
+        return
+    log.info("OCR models for panel labels ready")

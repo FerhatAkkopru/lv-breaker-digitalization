@@ -123,21 +123,28 @@ class PaddleOcrReader:
         return self._read_fields(image, lambda lines: field_rules.extract(device_type, lines), wanted)
 
     def read_panel_label(self, image: bytes) -> list[DetectedField]:
-        """The order number and the panel number on a panel's label (or the order number on a device)."""
-        return self._read_fields(image, panel_label_fields.extract_panel_label, wanted=2)
+        """The order number and the panel number on a panel's label (or the order number on a device).
 
-    def _read_fields(self, image: bytes, extract: Extract, wanted: int) -> list[DetectedField]:
+        enough=1: both numbers are on one label, so a number read means the photo is read the right way up;
+        the other one is then not on the photo (often the panel number, e.g. on a device), and turning the
+        photo to look for it again would only cost two more full reads.
+        """
+        return self._read_fields(image, panel_label_fields.extract_panel_label, enough=1)
+
+    def _read_fields(self, image: bytes, extract: Extract, enough: int) -> list[DetectedField]:
+        """enough: how many fields found end the search; with fewer on a photo whose text lies on its side,
+        the photo is read again turned a quarter each way."""
         pixels = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)  # BGR, as PaddleOCR expects
         if pixels is None:
             raise InvalidPhoto("could not be decoded for OCR")
 
         turn, lines, found = 0, *self._read_turned(pixels, extract, 0)
-        if len(found) < wanted and _mostly_sideways(lines):
+        if len(found) < enough and _mostly_sideways(lines):
             for other in (1, 3):  # a quarter clockwise, then a quarter counter-clockwise
                 other_lines, other_found = self._read_turned(pixels, extract, other)
                 if _better(other_found, found):
                     turn, found = other, other_found
-                if len(found) == wanted:
+                if len(found) >= enough:
                     break
 
         height, width = pixels.shape[:2]
