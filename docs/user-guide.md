@@ -22,14 +22,15 @@ cannot change; an order created with a wrong number is deleted with the bin icon
 To delete, type the order number: the order goes with its panels, breakers, photos and history, and cannot be
 brought back. An order with approved breakers is deleted only after they are reopened.
 
-## 3. Panels and breakers
+## 3. Panels and devices
 
-On the order page, **+ Panel** adds the next panel (you can change its number). In each panel, **Add circuit
-breaker** adds a breaker and opens it. A panel without any breaker for the list is marked with **Mark as
+On the order page, **+ Panel** adds the next panel (you can change its number). In each panel, the last tile
+adds a device: **Circuit breaker**, **Current transformer** or **Voltage transformer**; the new device opens.
+Devices are numbered per type in their panel (*Current transformer 2*). A panel without any breaker for the list is marked with **Mark as
 having no devices**; the report then prints the customer's sentence for it.
 
-Something added by mistake is removed with the bin icon (panel: next to its title; breaker: at the top of its
-page), after one more question. Its photos and readings go with it. An approved breaker must be reopened first.
+Something added by mistake is removed with the bin icon (panel: next to its title; device: at the top of its
+page), after one more question. Its photos and readings go with it. An approved device must be reopened first.
 
 ## 4. Photos
 

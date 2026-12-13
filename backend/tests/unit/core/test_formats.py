@@ -60,7 +60,7 @@ def test_valid_in_rating(value):
     assert formats.is_valid_in_rating(value)
 
 
-@pytest.mark.parametrize("value", ["1000", "1000 A", "0630A", "63A", "10000A", "1008A", "1500A"])
+@pytest.mark.parametrize("value", ["1000", "1000 A", "0630A", "63A", "10000A"])
 def test_invalid_in_rating(value):
     assert not formats.is_valid_in_rating(value)
 
@@ -90,15 +90,21 @@ def test_every_device_type_has_a_spec():
     assert set(DEVICE_TYPES) == set(DeviceType)
 
 
+
+@pytest.mark.parametrize("value, valid", [("1000/5A", True), ("2000/1A", True), ("1000/2A", False), ("0100/5A", False)])
+def test_a_current_transformer_ratio_has_a_1_or_5_ampere_secondary(value, valid):
+    assert formats.is_valid_ct_ratio(value) is valid
+
+
 @pytest.mark.parametrize(
-    ("mlfb", "amperes"),
-    [("3WA1106-2NF32-8AA0", 630), ("3WA1110-3AE02-1AA0", 1000), ("3WA1225-4FE02-0AA0", 2500),
-     ("3WA1350-5FE61-8EA4", 5000), ("3WA1363-5FE61-8EA4", 6300)],
+    "value, valid", [("12345678", True), ("12/345678", True), ("2026-123456", True), ("12-34", False), ("AB123456", False)]
 )
-def test_the_mlfb_codes_the_rated_current(mlfb, amperes):
-    assert formats.rated_current_of_mlfb(mlfb) == amperes
+def test_serial_numbers_as_the_makers_print_them(value, valid):
+    assert formats.is_valid_serial_number(value) is valid
 
 
-@pytest.mark.parametrize("mlfb", ["3WA1199-3AE02-1AA0", "not an mlfb"])
-def test_an_unknown_or_invalid_mlfb_says_no_rated_current(mlfb):
-    assert formats.rated_current_of_mlfb(mlfb) is None
+@pytest.mark.parametrize(
+    "value, valid", [("-NA", True), ("-AB 1 2 / -12345", True), ("-TB12", True), ("TB12", False), ("-TB12 / ", False)]
+)
+def test_a_transformer_yellow_label_is_one_or_two_designations(value, valid):
+    assert formats.is_valid_designation_label(value) is valid

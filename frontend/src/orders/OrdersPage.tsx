@@ -20,7 +20,7 @@ export default function OrdersPage() {
     if (createdOrderNo) navigate(`/orders/${createdOrderNo}`)
   }
 
-  // Orders are few enough to filter here; breakers are searched on the server (DeviceResults).
+  // Orders are few enough to filter here; devices are searched on the server (DeviceResults).
   const needle = search.trim().toLowerCase()
   const shown = (orders.data ?? []).filter(
     (order) =>
@@ -60,7 +60,7 @@ export default function OrdersPage() {
           <>
             <IxInput
               className="search"
-              placeholder="Search orders, or a breaker by ID / MLFB"
+              placeholder="Search orders, or a device by ID, MLFB or serial number"
               aria-label="Search orders"
               value={search}
               onValueChange={(event) => setSearch(event.detail)}

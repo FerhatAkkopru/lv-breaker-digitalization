@@ -421,7 +421,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Photo Region */
+        /**
+         * Get Photo Region
+         * @description The region a value was read from, turned `turn` quarters clockwise so its text stands upright.
+         */
         get: operations["get_photo_region_api_photos__stored_name__crop_get"];
         put?: never;
         post?: never;
@@ -509,11 +512,8 @@ export interface components {
             device_type: components["schemas"]["DeviceType"];
             /** Approved */
             approved: boolean;
-            /**
-             * Field
-             * @enum {string}
-             */
-            field: "id_no" | "mlfb" | "yellow_label";
+            /** Field */
+            field: string;
             /** Value */
             value: string;
         };
@@ -549,7 +549,7 @@ export interface components {
          * DeviceType
          * @enum {string}
          */
-        DeviceType: "circuit_breaker";
+        DeviceType: "circuit_breaker" | "current_transformer" | "voltage_transformer";
         /** DeviceWarningResponse */
         DeviceWarningResponse: {
             /**
@@ -586,6 +586,8 @@ export interface components {
             label: string;
             /** Required */
             required: boolean;
+            /** Identity */
+            identity: boolean;
             /** Value */
             value: string | null;
             /**
@@ -1759,6 +1761,7 @@ export interface operations {
                 y1: number;
                 x2: number;
                 y2: number;
+                turn?: number;
             };
             header?: never;
             path: {

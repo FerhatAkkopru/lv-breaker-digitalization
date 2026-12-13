@@ -632,6 +632,36 @@ h3 {
   cursor: default;
 }
 
+.device-card--choices {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
+  padding: 0.375rem;
+}
+
+.add-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border: none;
+  border-radius: calc(var(--radius) / 2);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.add-choice:hover {
+  background-color: var(--si-sys-color-ghost-hover, rgb(128 128 128 / 0.12));
+}
+
+.add-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* --- device: photos ------------------------------------------------------------- */
 
 .photo-strip {

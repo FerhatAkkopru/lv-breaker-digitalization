@@ -22,7 +22,7 @@ export default function DeleteOrderRow({ order, busy, onDelete, onCancel }: Prop
   )
   const contents = [
     plural(order.panels.length, 'panel'),
-    plural(devices, 'breaker'),
+    plural(devices, 'device'),
     plural(photos, 'photo'),
   ].filter(Boolean)
 

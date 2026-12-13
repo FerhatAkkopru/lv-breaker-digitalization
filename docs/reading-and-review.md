@@ -1,8 +1,13 @@
 # Reading and review
 
 How values are read from label photos, when a value is trusted, when a person is asked, and what the person
-sees. The rules are in `backend/app/core/domain` (fields, formats, warnings) and in the OCR adapter
-(`backend/app/adapters/outbound/ocr/breaker_fields.py`).
+sees. The rules are in `backend/app/core/domain` (device types, fields, formats, warnings) and in the OCR
+adapter (`backend/app/adapters/outbound/ocr/`: `breaker_fields.py`, `transformer_fields.py`, and
+`field_rules.py`, which says which rules read which device type).
+
+The brief names three device groups: circuit breakers, current transformers and voltage transformers. Each is
+a device type with its own fields and formats; everything after reading (merging photos, trust, review,
+history, report) is the same for all three.
 
 ## Fields of a circuit breaker (3WA)
 
@@ -14,6 +19,21 @@ sees. The rules are in `backend/app/core/domain` (fields, formats, warnings) and
 | Rated current (In) | `1000A` | 3–4 digits and `A` | yes |
 | Yellow label | `-QA1 / -ABC01` | `-QA` + 1–2 digits, ` / -`, 2–4 letters + 2 digits (from the sample photos) | yes |
 
+## Fields of a current transformer
+
+| Field | Example (made up) | Format rule | Required |
+|---|---|---|---|
+| Ratio | `2000/1A` | primary/secondary current, the secondary 1 A or 5 A (IEC 61869-2) | yes |
+| Serial number | `12345678`, `12/345678` | digits, at most one `/` or `-` after the first 2–4 (two makers seen) | yes |
+| Yellow label | `-AB 1 2 / -12345`, `-NA` | one or two designations, each starting with `-` | yes |
+
+## Fields of a voltage transformer
+
+| Field | Example (made up) | Format rule | Required |
+|---|---|---|---|
+| Serial number | `2026-123456` | as for current transformers | yes |
+| Yellow label | `-TB12` | as for current transformers | no (the brief asks only for the serial number) |
+
 A value that does not match its format is never dropped: it goes to a person, who can keep it on purpose
 ("unexpected format kept"), and the history says so.
 
@@ -21,12 +41,21 @@ A value that does not match its format is never dropped: it goes to a person, wh
 
 1. **PaddleOCR** (PP-OCRv6) finds text lines with a confidence per line (the average of its characters'
    probabilities).
-2. **Field extraction** finds each field by its anchor or its shape: the MLFB by its `3WA` pattern, the ID after
-   `ID`, the rated current next to `In`, the options after `Z=`, the yellow label as `-QA..` and the line below.
-3. **Character fixes** that the format makes safe: `O` read for `0` where a digit must be, a dropped dash on the
+2. **Field extraction** finds each field by its anchor or its shape, with the rules of the device type:
+   - breaker: the MLFB by its `3WA` pattern, the ID after `ID`, the rated current next to `In`, the options
+     after `Z=`, the yellow label as `-QA..` and the line below;
+   - transformers: the ratio after `Ratio` or as a fraction next to `A` (`1250` over `5`), the serial number
+     after `S.N`, `Nr.` or `Seri No` (a value shaped like `12/345678` also without its anchor, which OCR often
+     misreads), the yellow label as one or two lines starting with `-` (wire markers such as `-TB12.X1:415V`
+     are not labels).
+3. **Sideways labels:** when fields are missing and most text lines stand upright on the photo (the label was
+   photographed on its side, common on transformers), the photo is read again turned a quarter clockwise and
+   counter-clockwise, and the reading that found most is kept. Each value remembers the turn, so its crop is
+   shown and sent to the LLM upright. This costs two more OCR runs, only for such photos.
+4. **Character fixes** that the format makes safe: `O` read for `0` where a digit must be, a dropped dash on the
    yellow label, `/` missing after `OE`. A fixed reading is marked *characters corrected* and never counts as
    sure on its own.
-4. Each reading keeps the **region of the photo** it came from (with a few pixels of margin). The screen shows
+5. Each reading keeps the **region of the photo** it came from (with a few pixels of margin). The screen shows
    that crop next to the value; the LLM gets the same crop.
 
 ## Merging several photos
@@ -109,5 +138,6 @@ a decision the next open field opens. When no field is open and no photo is bein
 | | |
 |---|---|
 | OCR comparison (15 photos, 33 fields, hand-labelled) | PaddleOCR 32 right, 0 wrong; EasyOCR 21 right, 2 wrong, 10 missed |
+| Transformers (6 photos: 5 current transformers of two makers, 1 voltage transformer; 17 fields hand-labelled) | 17 right, 0 wrong (field present or rightly absent); all found values sure. The voltage transformer was read turned a quarter |
 | Reading time (Apple Silicon, one worker) | 4.7–8.7 s per photo; five photos in about 35 s |
 | LLM second opinion (qwen3-vl:4b-instruct on Ollama) | about 6 s per field |

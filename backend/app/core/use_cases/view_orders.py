@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from app.core.domain.device_types import searchable_fields
 from app.core.domain.entities import Order
 from app.core.domain.history import HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderRepository, OrderSummary
@@ -25,10 +26,11 @@ class GetOrder:
 
 
 class SearchDevices:
-    """Finds devices in every order by their ID number, MLFB or yellow label, e.g. "which panel holds
-    OE/...176?". Only current values are searched: a reading nobody kept does not count."""
+    """Finds devices in every order by the fields their types mark as searchable (ID number, MLFB, serial
+    number, yellow label), e.g. "which panel holds OE/...012?". Only current values are searched: a reading
+    nobody kept does not count."""
 
-    FIELDS = ("id_no", "mlfb", "yellow_label")
+    FIELDS = searchable_fields()
     MIN_LENGTH = 3  # shorter text matches nearly everything
     LIMIT = 20
 

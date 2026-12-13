@@ -20,8 +20,14 @@ when looking for past records.
 
 ## Decisions so far
 
-**Device:** I'm starting with the circuit breaker, since it has the most fields to read
-(order and panel number, 3WA product code, ID number, rated current, yellow label).
+**Devices:** the brief names three device groups, and all three are read:
+- **circuit breaker** (3WA): MLFB, option codes, ID number, rated current, yellow label;
+- **current transformer:** ratio, serial number, yellow label;
+- **voltage transformer:** serial number (and its yellow label, when it is on the photo).
+
+I started with the breaker (the most fields), then made the device type pluggable: a type is a list of fields
+with their formats in the core (`domain/device_types.py`) and its reading rules in the OCR adapter
+(`ocr/field_rules.py`). Merging photos, trust, review, history and the report work the same for every type.
 
 **Architecture:** Hexagonal (ports & adapters). The business rules live in `core`
 and don't depend on the framework, the database or the OCR engine.
@@ -158,8 +164,8 @@ only when its order is deleted. A removed
 breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle; on the order
 page each line names its breaker.
 
-**Search:** besides filtering the order list, the search box finds breakers in every order by part of their
-ID number, MLFB or yellow label ("which panel holds ...789012?"), from three characters on. Only decided
+**Search:** besides filtering the order list, the search box finds devices in every order by part of their
+ID number, MLFB, serial number or yellow label ("which panel holds ...789012?"), from three characters on. Only decided
 values are searched, not readings nobody kept; `%` and `_` are searched as they are.
 
 **Photos of another breaker:** a check no single field can make. Different ID numbers (or MLFBs) read on
@@ -171,7 +177,9 @@ the brief does not ask for it.
 **Customer report:** the order's list is made in the customer's own format (the "PL" sheet): a header with
 order, customer, cubicle type and who checked it, then pages of seven panel blocks. A block is one breaker:
 the yellow label on two lines without its dashes (`-QA1 / -MCB01` → `QA1`, `MCB01`), the rated current, the
-ID number, the MLFB and the option codes after `Z `. A panel marked as having no devices carries the
+ID number, the MLFB and the option codes after `Z `. A current transformer fills the same block with its
+yellow label and ratio, and its serial number in the ID cell; a voltage transformer with its yellow label and
+serial number. A panel marked as having no devices carries the
 customer's own sentence; a panel with two breakers gets two blocks. The ID cell is green when a person
 confirmed it, white when it was only read reliably. "Controlled by" names the people who approved devices.
 Every rule of this lives in one place in the core (`domain/report.py`); the Excel and the PDF writer only draw
@@ -199,7 +207,9 @@ with oneDNN turned on (Paddle issue #77340, fixed but not released yet), so oneD
 **Data privacy:** Company photos and documents are never committed to this repository.
 Tests, examples and this README use made-up order, ID and serial numbers.
 
-**Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog.
+**Assumptions to confirm:** the MLFB block lengths and option codes match the Siemens 3WA catalog. The
+customer's sample list holds only breakers, so where transformers go in it is my assumption. The transformer
+formats come from six sample photos of three makers.
 The ID number (`OE/` + 12 digits), the order number (10 digits) and the yellow label format come from
 the sample photos only. A value that doesn't match is not dropped: it goes to the user, who can still
 confirm it with a warning.

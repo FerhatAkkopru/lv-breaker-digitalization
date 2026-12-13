@@ -68,6 +68,35 @@ def test_a_breaker_is_printed_as_on_the_customers_sheet():
     assert block.note is None
 
 
+def transformer(kind: DeviceType, values: dict[str, str]) -> Device:
+    d = Device(kind)
+    for name, value in values.items():
+        d.confirm_field(name, value, "ali")
+    d.approve("ali")
+    return d
+
+
+def test_a_current_transformer_fills_the_block_with_its_label_ratio_and_serial_number():
+    ct = transformer(
+        DeviceType.CURRENT_TRANSFORMER, {"ratio": "1000/5A", "serial_no": "12/345678", "yellow_label": "-AB 1 2 / -123"}
+    )
+
+    block = blocks(build_report(order(p1=[ct])))[0]
+
+    assert block.device.rating_lines == ("AB 1 2", "123", "1000/5A", "")
+    assert block.device.mlfb_lines == ("12/345678", "", "", "")
+    assert block.device.id_confirmed  # the serial number, checked by a person
+
+
+def test_a_voltage_transformer_prints_its_label_and_serial_number():
+    vt = transformer(DeviceType.VOLTAGE_TRANSFORMER, {"serial_no": "2026-123456", "yellow_label": "-TB12"})
+
+    block = blocks(build_report(order(p1=[vt])))[0]
+
+    assert block.device.rating_lines == ("TB12", "", "", "")
+    assert block.device.mlfb_lines == ("2026-123456", "", "", "")
+
+
 def test_without_option_codes_the_z_line_stays_empty():
     d = Device(DeviceType.CIRCUIT_BREAKER)
     for name, value in VALUES.items():
@@ -87,7 +116,7 @@ def test_the_id_is_green_only_when_a_person_confirmed_it():
     ("label", "lines"),
     [
         ("-QA1 / -ABC01", ("QA1", "ABC01")),
-        ("-QA12/-PES02", ("QA12", "PES02")),
+        ("-QA12/-ABC02", ("QA12", "ABC02")),
         ("-QA1", ("QA1", "")),
         ("-QA1 / -AB01 / -X1", ("QA1", "AB01 / X1")),  # nothing is lost
         ("", ("", "")),

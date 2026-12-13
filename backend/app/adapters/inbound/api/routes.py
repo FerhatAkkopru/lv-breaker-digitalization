@@ -88,7 +88,9 @@ def create_order(
 def search_devices(
     services: ServicesDep, user: CurrentUser, q: Annotated[str, Query(max_length=100)] = ""
 ) -> list[schemas.DeviceMatchResponse]:
-    """Devices in every order whose ID number, MLFB or yellow label contains `q` (at least 3 characters)."""
+    """Devices in every order whose ID number, MLFB, serial number or yellow label contains `q`.
+
+    `q` needs 3 characters at least; shorter text finds nothing."""
     return [schemas.device_match_response(match) for match in services.search_devices.execute(q)]
 
 
@@ -361,6 +363,8 @@ def get_photo_region(
     y1: Annotated[int, Query(ge=0)],
     x2: Annotated[int, Query(gt=0)],
     y2: Annotated[int, Query(gt=0)],
+    turn: Annotated[int, Query(ge=0, le=3)] = 0,
 ) -> Response:
-    data = crop_jpeg(services.photos.load(stored_name), (x1, y1, x2, y2))
+    """The region a value was read from, turned `turn` quarters clockwise so its text stands upright."""
+    data = crop_jpeg(services.photos.load(stored_name), (x1, y1, x2, y2), turn)
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": PHOTO_CACHE})

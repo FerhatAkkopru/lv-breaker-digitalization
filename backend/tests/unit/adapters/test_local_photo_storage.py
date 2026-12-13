@@ -182,3 +182,11 @@ def test_delete_removes_the_photo_and_ignores_unknown_names(storage, tmp_path):
     storage.delete("../../etc/passwd")  # never touches anything outside the storage
     with pytest.raises(PhotoNotFound):
         storage.load(name)
+
+
+def test_a_crop_of_a_sideways_label_is_turned_upright(storage):
+    name = storage.save(image_bytes())
+
+    crop = Image.open(BytesIO(storage.crop(name, (10, 10, 70, 40), turn=1)))
+
+    assert crop.size == (30, 60)  # 60 wide and 30 high, turned a quarter

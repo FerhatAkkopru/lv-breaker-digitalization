@@ -54,13 +54,16 @@ class InMemoryOrderRepository:
         )
         for order in newest_first:
             for number in sorted(order.panels):
-                for position, device in enumerate(order.panels[number].devices):
+                panel_devices = order.panels[number].devices
+                for position, device in enumerate(panel_devices):
+                    # the number among the devices of its type in the panel, as on the screen
+                    of_type = sum(d.device_type is device.device_type for d in panel_devices[: position + 1])
                     for name in sorted(fields):
                         value = device.fields[name].value
                         if value and text.upper() in value.upper():
                             matches.append(
                                 DeviceMatch(
-                                    order.order_no, order.customer, number, position + 1, device.id,
+                                    order.order_no, order.customer, number, of_type, device.id,
                                     device.device_type.value, device.is_approved, name, value,
                                 )
                             )
@@ -111,8 +114,8 @@ class InMemoryPhotoStorage:
     def load(self, stored_name: str) -> bytes:
         return self.files[stored_name]
 
-    def crop(self, stored_name: str, box) -> bytes:
-        return f"{stored_name}@{box}".encode()  # easy to recognise in a test
+    def crop(self, stored_name: str, box, turn: int = 0) -> bytes:
+        return f"{stored_name}@{box}".encode() + (f"~{turn}".encode() if turn else b"")  # easy to recognise
 
     def delete(self, stored_name: str) -> None:
         self.files.pop(stored_name, None)

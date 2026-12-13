@@ -10,7 +10,7 @@ import ErrorBar from '../common/ErrorBar'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
 import { useMediaQuery, WIDE } from '../common/useMediaQuery'
-import { DEVICE_TYPE_LABEL } from '../orders/labels'
+import { deviceTitle } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
 import FieldList from './FieldList'
 import DeviceWarnings from './DeviceWarnings'
@@ -88,7 +88,7 @@ export default function DevicePage() {
   const index = panel?.devices.findIndex((device) => device.id === deviceId) ?? -1
   const device = panel?.devices[index]
 
-  const title = device ? `${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}` : 'Device'
+  const title = device && panel ? deviceTitle(panel.devices, device) : 'Device'
   const crumbs = [
     { label: 'Orders', to: '/orders' },
     { label: `Order ${orderNo}`, to: `/orders/${orderNo}` },
@@ -273,7 +273,7 @@ export default function DevicePage() {
                     ? `Remove ${title}?`
                     : `Remove ${title} with its ${device.photos.length === 1 ? 'photo' : `${device.photos.length} photos`} and everything read from them?`
                 }
-                confirmLabel="Remove breaker"
+                confirmLabel="Remove device"
                 busy={removeDevice.isPending}
                 onCancel={() => setAskingRemove(false)}
                 onConfirm={startRemoveDevice}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { iconPen, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxIconButton, IxNumberInput, IxSpinner } from '@siemens/ix-react'
-import type { Device, Order, OrderDetails } from '../api/client'
+import type { Device, DeviceType, Order, OrderDetails } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
 import HistoryList from '../common/HistoryList'
@@ -10,7 +10,7 @@ import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
 import DeleteOrderRow from './DeleteOrderRow'
-import { DEVICE_TYPE_LABEL } from './labels'
+import { deviceTitle } from './labels'
 import OrderDetailsForm from './OrderDetailsForm'
 import PanelCard from './PanelCard'
 import ReportMenu from './ReportMenu'
@@ -21,8 +21,7 @@ function deviceNames(order: Order): Map<string, string> {
   return new Map(
     order.panels.flatMap((panel) =>
       panel.devices.map(
-        (device, index) =>
-          [device.id, `Panel ${panel.number} · ${DEVICE_TYPE_LABEL[device.device_type]} ${index + 1}`] as const,
+        (device) => [device.id, `Panel ${panel.number} · ${deviceTitle(panel.devices, device)}`] as const,
       ),
     ),
   )
@@ -32,7 +31,7 @@ function deviceNames(order: Order): Map<string, string> {
 function deleteBlocker(order: Order): string | null {
   const devices = order.panels.flatMap((panel) => panel.devices)
   const approved = devices.filter((device) => device.status === 'approved').length
-  if (approved > 0) return `${approved} approved ${approved === 1 ? 'breaker' : 'breakers'}: reopen before deleting`
+  if (approved > 0) return `${approved} approved ${approved === 1 ? 'device' : 'devices'}: reopen before deleting`
   const busy = (device: Device) => device.second_opinion_pending || device.photos.some((p) => p.status === 'pending')
   if (devices.some(busy)) return 'Wait until every photo is read'
   return null
@@ -46,8 +45,8 @@ export default function OrderPage() {
 
   const addPanel = useOrderChange(orderNo, (api, etag, number: number) => api.addPanel(orderNo, etag, number))
   const markEmpty = useOrderChange(orderNo, (api, etag, number: number) => api.markPanelEmpty(orderNo, etag, number))
-  const addDevice = useOrderChange(orderNo, (api, etag, panel: number) =>
-    api.addDevice(orderNo, etag, panel, 'circuit_breaker'),
+  const addDevice = useOrderChange(orderNo, (api, etag, { panel, type }: { panel: number; type: DeviceType }) =>
+    api.addDevice(orderNo, etag, panel, type),
   )
   const removePanel = useOrderChange(orderNo, (api, etag, number: number) => api.removePanel(orderNo, etag, number))
   const editDetails = useOrderChange(orderNo, (api, etag, details: OrderDetails) =>
@@ -77,9 +76,12 @@ export default function OrderPage() {
   }
 
   /** A new device goes straight to its own page, where its photos are taken. */
-  function addDeviceTo(panel: number) {
+  function addDeviceTo(panel: number, type: DeviceType) {
     changes.forEach((other) => other.reset())
-    addDevice.mutate(panel, { onSuccess: (result) => navigate(`/orders/${orderNo}/devices/${result.deviceId}`) })
+    addDevice.mutate(
+      { panel, type },
+      { onSuccess: (result) => navigate(`/orders/${orderNo}/devices/${result.deviceId}`) },
+    )
   }
 
   function reload() {
@@ -234,7 +236,7 @@ export default function OrderPage() {
                 orderNo={orderNo}
                 panel={panel}
                 busy={busy}
-                onAddDevice={() => addDeviceTo(panel.number)}
+                onAddDevice={(type) => addDeviceTo(panel.number, type)}
                 onMarkEmpty={() => start(markEmpty, panel.number)}
                 onRemove={() => start(removePanel, panel.number)}
               />

@@ -8,8 +8,6 @@ Templates: D = digit, L = uppercase letter, anything else must match literally.
 
 Where each rule comes from:
 - MLFB block lengths and option codes (letter + 2 digits): Siemens 3WA catalog.
-- Rated currents of the 3WA (630 A to 6300 A) and their code in the MLFB (3WA1106 -> 630 A,
-  3WA1110 -> 1000 A, 3WA1350 -> 5000 A): Siemens 3WA catalog.
 - Digit/letter position inside the MLFB blocks, ID number, order number, yellow label:
   observed on the sample photos and the customer report only. Not confirmed by a spec.
 A value that fails these rules is never dropped: it goes to the user for review.
@@ -24,13 +22,15 @@ MLFB_3WA_TEMPLATE = "3WADDDD-DLLDD-DLLD"
 OPTION_CODE_TEMPLATE = "LDD"
 
 IN_RATING_PATTERN = re.compile(r"[1-9]\d{2,3}A")
-# The rated currents a 3WA is built for, by their two-digit code in the MLFB (positions 6-7: 3WA11[10]-...).
-IN_RATING_CODES = {
-    "06": 630, "08": 800, "10": 1000, "12": 1250, "16": 1600, "20": 2000,
-    "25": 2500, "32": 3200, "40": 4000, "50": 5000, "63": 6300,
-}
-STANDARD_IN_RATINGS = frozenset(IN_RATING_CODES.values())
 YELLOW_LABEL_PATTERN = re.compile(r"-QA\d{1,2} / -[A-Z]{2,4}\d{2}")
+# A transformer's ratio as primary/secondary current: 5000/1A, 1250/5A (secondary 1 A or 5 A, IEC 61869-2)
+CT_RATIO_PATTERN = re.compile(r"[1-9]\d{1,4}/[15]A")
+# Serial numbers as the makers print them: 12345678, 12/345678, 2026-123456
+SERIAL_NUMBER_PATTERN = re.compile(r"\d{2,4}[/-]?\d{4,10}")
+# One or two reference designations from a yellow label, each line starting with a dash: -NA, -TB12,
+# -AB 1 2 / -12345 (IEC 81346, as seen on the transformers)
+_DESIGNATION = r"-[A-Z0-9]{1,8}(?: [A-Z0-9]{1,4}){0,3}"
+DESIGNATION_LABEL_PATTERN = re.compile(rf"{_DESIGNATION}(?: / {_DESIGNATION})?")
 
 
 @cache
@@ -72,17 +72,25 @@ def is_valid_mlfb_options(value: str) -> bool:
 
 
 def is_valid_in_rating(value: str) -> bool:
-    """Rated current in amperes, one the 3WA is built for (e.g. 1000A; a misread 1008A is refused)."""
-    return IN_RATING_PATTERN.fullmatch(value) is not None and int(value[:-1]) in STANDARD_IN_RATINGS
-
-
-def rated_current_of_mlfb(mlfb: str) -> int | None:
-    """The rated current an MLFB stands for, in amperes: 3WA1110-... -> 1000; None if it does not say."""
-    if not is_valid_mlfb(mlfb):
-        return None
-    return IN_RATING_CODES.get(mlfb[5:7])
+    """Rated current in amperes, e.g. 1000A."""
+    return IN_RATING_PATTERN.fullmatch(value) is not None
 
 
 def is_valid_yellow_label(value: str) -> bool:
     """Both lines of the yellow label, e.g. -QA1 / -ABC01 (observed; may differ between projects)."""
     return YELLOW_LABEL_PATTERN.fullmatch(value) is not None
+
+
+def is_valid_ct_ratio(value: str) -> bool:
+    """Current transformer ratio, primary/secondary amperes: 5000/1A, 1250/5A."""
+    return CT_RATIO_PATTERN.fullmatch(value) is not None
+
+
+def is_valid_serial_number(value: str) -> bool:
+    """A transformer's serial number: digits, at most one / or - after the first 2 to 4 (observed makers)."""
+    return SERIAL_NUMBER_PATTERN.fullmatch(value) is not None
+
+
+def is_valid_designation_label(value: str) -> bool:
+    """A transformer's yellow label: one or two designations, e.g. -NA or -AB 1 2 / -12345 (observed)."""
+    return DESIGNATION_LABEL_PATTERN.fullmatch(value) is not None

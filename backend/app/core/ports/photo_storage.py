@@ -19,8 +19,9 @@ class PhotoStorage(Protocol):
         """Return the stored (cleaned) image. Raises PhotoNotFound for an unknown or malformed name."""
         ...
 
-    def crop(self, stored_name: str, box: Box) -> bytes:
-        """Return the region (x1, y1, x2, y2) of a stored photo as an image, e.g. to show it to the LLM."""
+    def crop(self, stored_name: str, box: Box, turn: int = 0) -> bytes:
+        """Return the region (x1, y1, x2, y2) of a stored photo as an image, e.g. to show it to the LLM,
+        turned `turn` quarters clockwise so its text stands upright."""
         ...
 
     def delete(self, stored_name: str) -> None:

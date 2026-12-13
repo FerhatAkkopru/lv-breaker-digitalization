@@ -125,7 +125,7 @@ export function useHistory(orderNo: string, version: number | undefined, deviceI
   })
 }
 
-/** Breakers in every order whose ID number, MLFB or yellow label contains the text. */
+/** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text. */
 export function useDeviceSearch(text: string) {
   const api = useApi()
   const query = text.trim()

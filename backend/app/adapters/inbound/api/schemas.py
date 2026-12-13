@@ -85,6 +85,7 @@ class FieldResponse(BaseModel):
     name: str
     label: str
     required: bool
+    identity: bool  # tells one device apart from another, e.g. the ID number
     value: str | None
     status: Literal["ready", "needs_review", "confirmed"]
     valid_format: bool
@@ -152,7 +153,7 @@ class DeviceMatchResponse(BaseModel):
     device_id: UUID
     device_type: DeviceType
     approved: bool
-    field: Literal["id_no", "mlfb", "yellow_label"]
+    field: str  # the searchable field the text was found in, e.g. id_no
     value: str
 
 
@@ -189,9 +190,9 @@ def photo_url(stored_name: str) -> str:
     return f"/api/photos/{stored_name}"
 
 
-def crop_url(stored_name: str, box: tuple[int, int, int, int]) -> str:
+def crop_url(stored_name: str, box: tuple[int, int, int, int], turn: int = 0) -> str:
     x1, y1, x2, y2 = box
-    return f"/api/photos/{stored_name}/crop?x1={x1}&y1={y1}&x2={x2}&y2={y2}"
+    return f"/api/photos/{stored_name}/crop?x1={x1}&y1={y1}&x2={x2}&y2={y2}" + (f"&turn={turn}" if turn else "")
 
 
 def summary_response(summary: OrderSummary) -> OrderSummaryResponse:
@@ -245,6 +246,7 @@ def _field_response(field: DomainField, stored_names: dict[UUID, str]) -> FieldR
         name=field.name,
         label=field.spec.label,
         required=field.spec.required,
+        identity=field.spec.identity,
         value=field.value,
         status=field.status.value,
         valid_format=field.value is not None and field.spec.validate(field.value),
@@ -264,5 +266,5 @@ def _reading_response(reading: Reading, stored_names: dict[UUID, str]) -> Readin
         corrected=reading.corrected,
         photo_id=reading.photo_id,
         box=reading.box,
-        crop_url=crop_url(stored_name, reading.box) if stored_name and reading.box else None,
+        crop_url=crop_url(stored_name, reading.box, reading.turn) if stored_name and reading.box else None,
     )

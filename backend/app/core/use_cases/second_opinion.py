@@ -71,7 +71,7 @@ class AskSecondOpinion:
             located = [r for r in device.fields[name].readings if r.source is Source.OCR and r.box and r.photo_id]
             best = max(located, key=lambda reading: reading.confidence or 0.0)
             try:
-                crop = self._storage.crop(device.photo(best.photo_id).stored_name, best.box)
+                crop = self._storage.crop(device.photo(best.photo_id).stored_name, best.box, best.turn)
             except ValueError:
                 continue  # the region is not on the photo; a person reads it
             try:
@@ -80,7 +80,7 @@ class AskSecondOpinion:
                 failure = unavailable.reason
                 break
             if value:
-                answers.append((name, Reading(value, Source.LLM, best.photo_id, box=best.box)))
+                answers.append((name, Reading(value, Source.LLM, best.photo_id, box=best.box, turn=best.turn)))
 
         if not answers and failure == device.second_opinion_error and not device.second_opinion_pending:
             return failure  # nothing new to save

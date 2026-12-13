@@ -42,6 +42,7 @@ class Reading:
     confidence: float | None = None  # LLMs do not give a comparable confidence
     corrected: bool = False  # the OCR adapter had to change characters to fit the format
     box: Box | None = None  # the region of the photo the value was read from; None = the whole photo
+    turn: int = 0  # quarter turns clockwise that make the region's text upright
 
 
 @dataclass

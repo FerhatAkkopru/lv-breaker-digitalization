@@ -14,7 +14,7 @@ export function removeBlocker(device: Device): string | null {
 
 /** The same for a panel: it goes with all its devices or not at all. */
 export function panelRemoveBlocker(panel: Panel): string | null {
-  if (panel.devices.some((device) => device.status === 'approved')) return 'Reopen its approved breakers first'
+  if (panel.devices.some((device) => device.status === 'approved')) return 'Reopen its approved devices first'
   if (panel.devices.some((device) => removeBlocker(device) !== null)) return 'Wait until its photos are read'
   return null
 }

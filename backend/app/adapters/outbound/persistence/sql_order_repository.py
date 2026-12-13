@@ -127,19 +127,26 @@ class SqlOrderRepository:
     def find_devices(self, text: str, fields_to_search: tuple[str, ...], limit: int) -> list[DeviceMatch]:
         # LIKE wildcards in the text are searched for as they are, never as wildcards.
         pattern = "%" + text.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        # "Current transformer 2" is the second of its type in its panel, whatever stands between
+        numbered = select(
+            devices.c.id,
+            func.row_number()
+            .over(partition_by=(devices.c.panel_id, devices.c.device_type), order_by=devices.c.position)
+            .label("number"),
+        ).subquery()
         query = (
             select(
                 orders.c.order_no,
                 orders.c.customer,
                 panels.c.number,
-                devices.c.position,
+                numbered.c.number.label("device_number"),
                 devices.c.id,
                 devices.c.device_type,
                 devices.c.status,
                 fields.c.name,
                 fields.c.value,
             )
-            .select_from(fields.join(devices).join(panels).join(orders))
+            .select_from(fields.join(devices).join(panels).join(orders).join(numbered, numbered.c.id == devices.c.id))
             .where(fields.c.name.in_(fields_to_search), func.upper(fields.c.value).like(pattern, escape="\\"))
             .order_by(orders.c.updated_at.desc(), panels.c.number, devices.c.position, fields.c.name)
             .limit(limit * len(fields_to_search))  # one device can match on several fields
@@ -152,7 +159,7 @@ class SqlOrderRepository:
                         order_no=row.order_no,
                         customer=row.customer,
                         panel_number=row.number,
-                        device_number=row.position + 1,
+                        device_number=row.device_number,
                         device_id=row.id,
                         device_type=row.device_type,
                         approved=row.status == DeviceStatus.APPROVED.value,
@@ -316,6 +323,7 @@ def _field_to_row(device: Device, field: Field) -> dict[str, Any]:
                 "confidence": r.confidence,
                 "corrected": r.corrected,
                 "box": list(r.box) if r.box else None,
+                "turn": r.turn,
             }
             for r in field.readings
         ],
@@ -333,6 +341,7 @@ def _field_from_row(empty: Field, row: Any) -> Field:
                 confidence=r["confidence"],
                 corrected=r["corrected"],
                 box=tuple(r["box"]) if r.get("box") else None,  # rows saved before boxes existed have none
+                turn=r.get("turn", 0),  # nor a turn: they were read upright
             )
             for r in row.readings
         ],

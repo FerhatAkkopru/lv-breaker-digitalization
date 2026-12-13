@@ -8,6 +8,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 ## [0.11.0] - 2026-12-13
 
 ### Added
+- Current transformers (ratio, serial number, yellow label) and voltage transformers (serial number, yellow
+  label), the other two device groups of the brief: their own formats and reading rules, measured on six
+  sample photos (17 of 17 fields right); the add tile of a panel offers all three types
+- Labels photographed on their side are read again turned a quarter; their crops are shown and sent upright
+- Device types are pluggable: fields and formats in the core, reading rules per type in the OCR adapter
 - History: who did what and when (uploads, readings, decisions with their values, approvals, removals, report
   downloads), written with each change and never edited; `GET /api/orders/{order_no}/history` and a "History"
   section on the order and breaker pages; on the order page each line names its breaker
@@ -16,8 +21,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   is approved or being read
 - Take a decision on a field back (`DELETE .../fields/{name}/confirmation`, **Undo choice** on the chosen card):
   the field is decided from its readings again
-- Breaker search across all orders by part of the ID number, MLFB or yellow label (`GET /api/devices?q=`),
-  shown under the order list
+- Device search across all orders by part of the ID number, MLFB, serial number or yellow label
+  (`GET /api/devices?q=`), shown under the order list
 - A warning when the photos of a breaker seem to show more than one breaker (different IDs or MLFBs on
   different photos)
 - Frontend container: the built screens behind nginx with the API on the same origin; `make up` now starts

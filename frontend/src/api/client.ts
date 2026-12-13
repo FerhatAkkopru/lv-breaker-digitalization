@@ -110,7 +110,7 @@ export function createApi(user: string) {
 
     listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
 
-    /** Breakers in every order whose ID number, MLFB or yellow label contains the text (3 characters at least). */
+    /** Devices in every order whose ID number, MLFB, serial number or yellow label contains the text (3 characters at least). */
     searchDevices: async (text: string) =>
       (await request<DeviceMatch[]>('GET', `/api/devices?q=${encodeURIComponent(text)}`)).data,
 

@@ -83,6 +83,18 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 5.8 | Confirm a value two photos show, remove one of them | The decision stays | |
 | 5.9 | Type a value yourself, then remove a photo | The typed value stays | |
 
+## 5b. Transformers
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 5b.1 | In a panel, the add tile → **Current transformer** | *Current transformer 1* opens with Ratio, Serial number, Yellow label | |
+| 5b.2 | Upload a current transformer photo with "Ratio …/… A" and "S.N…" | Ratio and serial number read; the yellow label too when it is on the photo | |
+| 5b.3 | Upload one with the ratio as a fraction (number over 1 or 5, "A" on the left) and "Nr." | Ratio read as `…/5A`, serial number as `../......` | |
+| 5b.4 | **Voltage transformer**, upload a photo where the label lies on its side | Serial number read; its crop is shown upright | |
+| 5b.5 | Add a second current transformer | Named *Current transformer 2*; breakers keep their own numbering | |
+| 5b.6 | Approve one of each type, download the report | Each in its own block; serial numbers in the ID cell, the ratio under the yellow label | |
+| 5b.7 | Search part of a transformer's serial number | Found, with "Serial number · … · Current transformer 1" | |
+
 ## 6. Approve, reopen, remove
 
 | # | Do | Expect | ✓ |

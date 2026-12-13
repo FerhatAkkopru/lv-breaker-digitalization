@@ -14,6 +14,7 @@ class DetectedField:
     confidence: float
     corrected: bool  # characters were changed to fit the format (O -> 0 etc.)
     box: Box | None = None  # the region of the photo it was read from: cut out for the screen and the LLM
+    turn: int = 0  # quarter turns clockwise that make the region's text upright (a label photographed sideways)
 
 
 class OcrReader(Protocol):

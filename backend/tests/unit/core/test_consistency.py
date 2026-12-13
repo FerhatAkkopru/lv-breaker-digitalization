@@ -7,7 +7,7 @@ from app.core.domain.device_types import DeviceType
 from app.core.domain.entities import Device, Photo
 from app.core.domain.fields import Reading, Source
 
-MLFB_1000A = "3WA1110-3AE02-1AA0"
+MLFB = "3WA1110-3AE02-1AA0"
 
 
 def device_with_photos(count: int) -> tuple[Device, list[Photo]]:
@@ -42,23 +42,12 @@ def test_an_llm_answer_or_an_invalid_reading_does_not_count_as_another_breaker()
     assert codes(device) == []
 
 
-def test_a_rated_current_that_does_not_match_the_mlfb_is_pointed_out():
-    device, _ = device_with_photos(1)
-    device.confirm_field("mlfb", MLFB_1000A, "ali")
-    device.confirm_field("in_rating", "2500A", "ali")
-
-    (warning,) = device_warnings(device)
-    assert warning.code == "rating_mismatch"
-    assert "stands for 1000A" in warning.message
-
-    device.confirm_field("in_rating", "1000A", "ali")
-    assert codes(device) == []
-
-
 def test_an_approved_device_has_no_warnings():
-    device, _ = device_with_photos(1)
-    for name, value in {"mlfb": MLFB_1000A, "mlfb_options": None, "id_no": "OE/123456789012",
-                        "in_rating": "2500A", "yellow_label": "-QA1 / -AB01"}.items():
+    device, (p1, p2) = device_with_photos(2)
+    device.add_reading("id_no", Reading("OE/123456789012", Source.OCR, p1.id, 0.99))
+    device.add_reading("id_no", Reading("OE/210987654321", Source.OCR, p2.id, 0.99))
+    for name, value in {"mlfb": MLFB, "mlfb_options": None, "id_no": "OE/123456789012",
+                        "in_rating": "1000A", "yellow_label": "-QA1 / -AB01"}.items():
         device.confirm_field(name, value, "ali")
     device.approve("ali")
 

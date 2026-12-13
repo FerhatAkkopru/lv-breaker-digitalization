@@ -30,11 +30,11 @@ class DeviceMatch:
     order_no: str
     customer: str
     panel_number: int
-    device_number: int  # from 1, as on the screen: "Circuit breaker 2"
+    device_number: int  # from 1 among the devices of its type in the panel, as on the screen: "Circuit breaker 2"
     device_id: UUID
     device_type: str
     approved: bool
-    field: str  # where the text was found: id_no, mlfb or yellow_label
+    field: str  # where the text was found: one of the searchable fields, e.g. id_no
     value: str
 
 

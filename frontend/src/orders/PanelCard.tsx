@@ -2,19 +2,19 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { iconPhotoCamera, iconPlus, iconTrashcan } from '@siemens/ix-icons/icons'
 import { IxButton, IxIcon, IxIconButton } from '@siemens/ix-react'
-import type { Device, Panel } from '../api/client'
+import type { Device, DeviceType, Panel } from '../api/client'
 import AuthImage from '../common/AuthImage'
 import ConfirmRow from '../common/ConfirmRow'
 import StatusChip from '../common/StatusChip'
 import { deviceIdentity } from '../devices/identity'
 import { panelRemoveBlocker } from '../devices/removable'
-import { DEVICE_TYPE_LABEL } from './labels'
+import { DEVICE_TYPE_LABEL, DEVICE_TYPES, deviceTitle } from './labels'
 
 interface Props {
   orderNo: string
   panel: Panel
   busy: boolean
-  onAddDevice: () => void
+  onAddDevice: (type: DeviceType) => void
   onMarkEmpty: () => void
   /** Removes the panel with its devices; asked once more before it happens. */
   onRemove: () => void
@@ -53,7 +53,7 @@ export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmp
   const [asking, setAsking] = useState(false)
   const blocker = panelRemoveBlocker(panel)
   const count = panel.devices.length
-  const what = count === 0 ? '' : ` with its ${count === 1 ? 'breaker' : `${count} breakers`}, their photos and readings`
+  const what = count === 0 ? '' : ` with its ${count === 1 ? 'device' : `${count} devices`}, their photos and readings`
 
   return (
     <section className="panel" id={`panel-${panel.number}`} aria-label={`Panel ${panel.number}`}>
@@ -92,7 +92,7 @@ export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmp
 
       {!panel.no_devices && (
         <ul className="device-grid">
-          {panel.devices.map((device, index) => {
+          {panel.devices.map((device) => {
             const cover = device.photos.find((photo) => photo.status === 'read') ?? device.photos[0]
             return (
               <li key={device.id}>
@@ -106,7 +106,7 @@ export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmp
                   </span>
                   <span className="device-card__text">
                     <span className="device-card__title">
-                      {DEVICE_TYPE_LABEL[device.device_type]} {index + 1}
+                      {deviceTitle(panel.devices, device)}
                     </span>
                     {deviceIdentity(device).length > 0 && (
                       <span className="device-card__identity mono">{deviceIdentity(device)[0]}</span>
@@ -120,11 +120,14 @@ export default function PanelCard({ orderNo, panel, busy, onAddDevice, onMarkEmp
               </li>
             )
           })}
-          <li>
-            <button type="button" className="device-card device-card--add" disabled={busy} onClick={onAddDevice}>
-              <IxIcon name={iconPlus} size="20" />
-              Add circuit breaker
-            </button>
+          {/* one tile with a button per device type, so a panel with many types stays one row shorter */}
+          <li className="device-card device-card--add device-card--choices" aria-label="Add a device">
+            {DEVICE_TYPES.map((type) => (
+              <button key={type} type="button" className="add-choice" disabled={busy} onClick={() => onAddDevice(type)}>
+                <IxIcon name={iconPlus} size="16" />
+                {DEVICE_TYPE_LABEL[type]}
+              </button>
+            ))}
           </li>
         </ul>
       )}

@@ -77,7 +77,7 @@ class ReadPhoto:
 
     @staticmethod
     def _ocr_reading(found: DetectedField, photo_id: UUID) -> Reading:
-        return Reading(found.value, Source.OCR, photo_id, found.confidence, found.corrected, found.box)
+        return Reading(found.value, Source.OCR, photo_id, found.confidence, found.corrected, found.box, found.turn)
 
 
 class FailPhotoReading:

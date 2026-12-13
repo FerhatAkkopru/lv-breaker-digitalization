@@ -14,8 +14,8 @@ const SAID: Record<HistoryEntry['action'], (panel: string) => string> = {
   panel_added: (panel) => `added ${panel}`,
   panel_marked_empty: (panel) => `marked ${panel} as having no devices`,
   panel_removed: (panel) => `removed ${panel}`,
-  device_added: (panel) => `added a breaker to ${panel}`,
-  device_removed: (panel) => `removed a breaker from ${panel}`,
+  device_added: (panel) => `added a device to ${panel}`,
+  device_removed: (panel) => `removed a device from ${panel}`,
   photos_uploaded: () => 'uploaded photos',
   photo_read: () => 'finished',
   photo_failed: () => 'gave up on',
@@ -24,8 +24,8 @@ const SAID: Record<HistoryEntry['action'], (panel: string) => string> = {
   second_opinion: () => 'asked the LLM',
   field_confirmed: () => 'confirmed',
   field_undone: () => 'took back the decision on',
-  device_approved: () => 'approved a breaker',
-  device_reopened: () => 'reopened a breaker',
+  device_approved: () => 'approved a device',
+  device_reopened: () => 'reopened a device',
   report_downloaded: () => 'downloaded the report',
 }
 
@@ -88,7 +88,7 @@ export default function HistoryList({ orderNo, version, deviceId, devices }: Pro
 
 function Where({ orderNo, deviceId, devices }: { orderNo: string; deviceId: string; devices: Map<string, string> }) {
   const name = devices.get(deviceId)
-  if (!name) return <span className="history__where muted">removed breaker</span>
+  if (!name) return <span className="history__where muted">removed device</span>
   return (
     <Link className="history__where" to={`/orders/${orderNo}/devices/${deviceId}`}>
       {name}

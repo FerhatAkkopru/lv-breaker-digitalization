@@ -84,7 +84,7 @@ class OrderHasApprovedDevices(DomainError):
 
     def __init__(self, count: int):
         super().__init__(
-            f"{count} breaker{'' if count == 1 else 's'} of this order {'is' if count == 1 else 'are'} approved; "
+            f"{count} device{'' if count == 1 else 's'} of this order {'is' if count == 1 else 'are'} approved; "
             "reopen them before deleting the order"
         )
         self.count = count
