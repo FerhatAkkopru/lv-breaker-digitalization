@@ -5,6 +5,7 @@ import { iconPlus } from '@siemens/ix-icons/icons'
 import { IxButton, IxEmptyState, IxNumberInput, IxSpinner } from '@siemens/ix-react'
 import ChangeError from '../common/ChangeError'
 import ErrorBar from '../common/ErrorBar'
+import HistoryList from '../common/HistoryList'
 import { changedBy, localTime } from '../common/format'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
@@ -165,6 +166,7 @@ export default function OrderPage() {
                 onRemove={() => start(removePanel, panel.number)}
               />
             ))}
+            <HistoryList orderNo={orderNo} version={data.version} />
           </>
         )}
       </div>

@@ -6,6 +6,7 @@ import { IxButton, IxEmptyState, IxIconButton, IxMessageBar, IxSpinner } from '@
 import { ApiError, type Device, type Field } from '../api/client'
 import ChangeError from '../common/ChangeError'
 import ConfirmRow from '../common/ConfirmRow'
+import HistoryList from '../common/HistoryList'
 import ErrorBar from '../common/ErrorBar'
 import PageHeader from '../common/PageHeader'
 import StatusChip from '../common/StatusChip'
@@ -13,6 +14,7 @@ import { useMediaQuery, WIDE } from '../common/useMediaQuery'
 import { DEVICE_TYPE_LABEL } from '../orders/labels'
 import { useOrder, useOrderChange } from '../orders/queries'
 import FieldList from './FieldList'
+import DeviceWarnings from './DeviceWarnings'
 import { deviceIdentity } from './identity'
 import { removeBlocker } from './removable'
 import FieldReview, { type Decision } from './FieldReview'
@@ -277,6 +279,7 @@ export default function DevicePage() {
                 askAgain.mutate(undefined)
               }}
             />
+            <DeviceWarnings device={device} />
             {refusedLabels.length > 0 && (
               <IxMessageBar type="warning">
                 Not approved: {refusedLabels.join(', ')} {refusedLabels.length === 1 ? 'still needs' : 'still need'} a
@@ -323,6 +326,7 @@ export default function DevicePage() {
 
               </>
             )}
+            <HistoryList orderNo={orderNo} version={data?.version} deviceId={device.id} />
           </>
         )}
       </div>

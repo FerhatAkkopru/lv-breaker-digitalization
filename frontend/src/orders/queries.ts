@@ -89,3 +89,29 @@ export function useOrderChange<Input, Result extends Versioned<Order>>(
     },
   })
 }
+
+/**
+ * The history of an order (or of one device in it). Asked for again whenever the order on screen has a
+ * new version, so a change shows up in the history as soon as it is saved.
+ */
+export function useHistory(orderNo: string, version: number | undefined, deviceId?: string, enabled = true) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...orderKeys.detail(orderNo), 'history', deviceId ?? 'all', version],
+    queryFn: () => api.history(orderNo, deviceId),
+    enabled: enabled && version !== undefined,
+    placeholderData: (previous) => previous, // keep the old list on screen while the new one loads
+  })
+}
+
+/** Breakers in every order whose ID number, MLFB or yellow label contains the text. */
+export function useDeviceSearch(text: string) {
+  const api = useApi()
+  const query = text.trim()
+  return useQuery({
+    queryKey: ['devices', 'search', query],
+    queryFn: () => api.searchDevices(query),
+    enabled: query.length >= 3,
+    staleTime: 10_000,
+  })
+}

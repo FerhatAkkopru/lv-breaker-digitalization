@@ -21,6 +21,9 @@ export type DeviceType = Schemas['DeviceType']
 export type Photo = Schemas['PhotoResponse']
 export type Field = Schemas['FieldResponse']
 export type Reading = Schemas['ReadingResponse']
+export type DeviceWarning = Schemas['DeviceWarningResponse']
+export type DeviceMatch = Schemas['DeviceMatchResponse']
+export type HistoryEntry = Schemas['HistoryEntryResponse']
 type CreatedDevice = Schemas['CreatedDeviceResponse']
 type ConfirmField = Schemas['ConfirmFieldRequest']
 
@@ -104,6 +107,19 @@ export function createApi(user: string) {
     me: async () => (await request<Me>('GET', '/api/me')).data,
 
     listOrders: async () => (await request<OrderSummary[]>('GET', '/api/orders')).data,
+
+    /** Breakers in every order whose ID number, MLFB or yellow label contains the text (3 characters at least). */
+    searchDevices: async (text: string) =>
+      (await request<DeviceMatch[]>('GET', `/api/devices?q=${encodeURIComponent(text)}`)).data,
+
+    /** Who did what in an order, newest first; one device's lines only when deviceId is given. */
+    history: async (orderNo: string, deviceId?: string) =>
+      (
+        await request<HistoryEntry[]>(
+          'GET',
+          `${orderPath(orderNo)}/history${deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ''}`,
+        )
+      ).data,
 
     /** A new order comes back whole, with the ETag the next change must send. */
     createOrder: (order: NewOrder) => request<Order>('POST', '/api/orders', { body: order }),
