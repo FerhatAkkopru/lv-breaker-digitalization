@@ -35,6 +35,8 @@ class CreateOrderRequest(Request):
     customer: str = Field(default="", max_length=200)
     cubicle_type: str = Field(default="", max_length=100)
     from_label_photo: bool = False  # the order number is the one read from a panel label photo (for the history)
+    first_panel: int | None = Field(default=None, ge=1, le=9999)  # added with the order, e.g. from the same label
+    first_panel_from_label_photo: bool = False
 
 
 class EditOrderRequest(Request):

@@ -439,6 +439,21 @@ def test_the_history_says_when_a_number_was_kept_as_read_from_a_panel_label(clie
     assert details == {("order_created", None): read, ("panel_added", 12): read, ("panel_added", 13): None}
 
 
+def test_an_order_is_created_with_the_panel_of_the_label_it_was_read_from(client):
+    created = client.post(
+        "/api/orders",
+        json={"order_no": ORDER, "from_label_photo": True, "first_panel": 2, "first_panel_from_label_photo": True},
+        headers=ALI,
+    )
+
+    assert created.status_code == 201
+    assert [panel["number"] for panel in created.json()["panels"]] == [2]
+    history = client.get(f"/api/orders/{ORDER}/history", headers=ALI).json()
+    assert ("panel_added", 2, "number read from a photo of the panel label") in {
+        (entry["action"], entry.get("panel_number"), entry["detail"]) for entry in history
+    }
+
+
 def test_without_ocr_the_api_says_it_does_not_read_panel_labels(client):
     no_ocr = Client(create_app(replace(client.services, read_panel_label=None)))
 

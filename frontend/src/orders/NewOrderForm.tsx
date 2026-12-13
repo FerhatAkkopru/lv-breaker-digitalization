@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { IxButton, IxInput } from '@siemens/ix-react'
+import { IxButton, IxInput, IxNumberInput } from '@siemens/ix-react'
 import type { LabelValue } from '../api/client'
 import ErrorBar from '../common/ErrorBar'
 import { useCreateOrder } from './queries'
@@ -14,10 +14,14 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
   const [customer, setCustomer] = useState('')
   const [cubicleType, setCubicleType] = useState('')
   const [read, setRead] = useState<LabelValue | null>(null) // the order number read from a label photo
+  // The panel whose label it is: added with the order, so the label photo is taken once.
+  const [firstPanel, setFirstPanel] = useState<number | undefined>(undefined)
+  const [readPanel, setReadPanel] = useState<LabelValue | null>(null)
 
   const orderNoOk = ORDER_NO.test(orderNo.trim())
   const note = readNote(read, orderNo)
   const keptAsRead = read !== null && read.value === orderNo.trim()
+  const panelNote = readNote(readPanel, firstPanel === undefined ? '' : String(firstPanel))
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -28,6 +32,8 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
         customer: customer.trim(),
         cubicle_type: cubicleType.trim(),
         from_label_photo: keptAsRead,
+        first_panel: firstPanel ?? null,
+        first_panel_from_label_photo: readPanel !== null && readPanel.value === String(firstPanel),
       },
       { onSuccess: (created) => onDone(created.data.order_no) },
     )
@@ -39,6 +45,8 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
         onRead={(label) => {
           setRead(label.order_no ?? null)
           if (label.order_no) setOrderNo(label.order_no.value)
+          setReadPanel(label.panel_number ?? null)
+          if (label.panel_number) setFirstPanel(Number(label.panel_number.value))
         }}
       />
       <div className="new-order__fields">
@@ -55,6 +63,15 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
         />
         <IxInput label="Customer" value={customer} onValueChange={(event) => setCustomer(event.detail)} />
         <IxInput label="Cubicle type" value={cubicleType} onValueChange={(event) => setCubicleType(event.detail)} />
+        <IxNumberInput
+          label="First panel"
+          min={1}
+          max={9999}
+          value={firstPanel}
+          helperText="Optional: the panel of this label, added with the order"
+          {...panelNote}
+          onValueChange={(event) => setFirstPanel(event.detail ?? undefined)}
+        />
       </div>
       <ErrorBar error={createOrder.error} />
       <div className="inline-form__actions">

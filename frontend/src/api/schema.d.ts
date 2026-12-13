@@ -539,6 +539,13 @@ export interface components {
              * @default false
              */
             from_label_photo: boolean;
+            /** First Panel */
+            first_panel?: number | null;
+            /**
+             * First Panel From Label Photo
+             * @default false
+             */
+            first_panel_from_label_photo: boolean;
         };
         /** CreatedDeviceResponse */
         CreatedDeviceResponse: {

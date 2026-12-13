@@ -80,7 +80,13 @@ def create_order(
     body: schemas.CreateOrderRequest, services: ServicesDep, user: CurrentUser, response: Response
 ) -> schemas.OrderResponse:
     order = services.create_order.execute(
-        body.order_no, body.customer, body.cubicle_type, user=user, from_label_photo=body.from_label_photo
+        body.order_no,
+        body.customer,
+        body.cubicle_type,
+        user=user,
+        from_label_photo=body.from_label_photo,
+        first_panel=body.first_panel,
+        first_panel_from_label_photo=body.first_panel_from_label_photo,
     )
     response.headers["Location"] = f"/api/orders/{order.order_no}"
     return _order(response, order)

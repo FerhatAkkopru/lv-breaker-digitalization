@@ -16,7 +16,8 @@ in every order by ID number, MLFB or yellow label, e.g. `789012` finds the break
 tells you its order, panel and position.
 
 **New order** asks for the 10-digit order number, the customer and the cubicle type. **Read from photo** fills
-in the order number from a photo of the panel label (a few seconds; the photo is not kept). A number read
+in the order number and the **First panel** from a photo of the panel label (a few seconds; the photo is not
+kept), so the order starts with the panel the label is on. A number read
 surely shows *Read from the label photo*; a doubtful one is marked in orange: compare it with the label before
 creating the order. **+ Panel** reads the panel number the same way, and warns when the label is of another
 order. The history notes a number kept as it was read.

@@ -22,12 +22,25 @@ class CreateOrder:
         self._orders = orders
 
     def execute(
-        self, order_no: str, customer: str = "", cubicle_type: str = "", *, user: str, from_label_photo: bool = False
+        self,
+        order_no: str,
+        customer: str = "",
+        cubicle_type: str = "",
+        *,
+        user: str,
+        from_label_photo: bool = False,
+        first_panel: int | None = None,
+        first_panel_from_label_photo: bool = False,
     ) -> Order:
+        """first_panel: the panel whose label the order number was read from, added in the same step."""
         if self._orders.get(order_no) is not None:
             raise OrderAlreadyExists(order_no)
         order = Order(order_no, customer, cubicle_type)
         order.record(user, Action.ORDER_CREATED, detail=FROM_LABEL_PHOTO if from_label_photo else None)
+        if first_panel is not None:
+            order.add_panel(first_panel)
+            detail = FROM_LABEL_PHOTO if first_panel_from_label_photo else None
+            order.record(user, Action.PANEL_ADDED, panel_number=first_panel, detail=detail)
         self._orders.save(order)
         return order
 

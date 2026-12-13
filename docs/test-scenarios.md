@@ -49,8 +49,8 @@ record). The labels are in `docs/images/panel-labels/`, drawn with made-up value
 
 | # | Do | Expect | ✓ |
 |---|---|---|---|
-| 2.14 | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Create order** | Order `7024012345` | |
-| 2.15 | **+ Panel** → **Read from photo** with `7024012345-panel-1.jpg`, `-2`, `-3`, one after the other | Panels 1, 2 and 3; history: "added panel N: number read from a photo of the panel label" | |
+| 2.14 | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Create order** | Order number `7024012345` and **First panel** `1` filled in; the order opens with panel 1 | |
+| 2.15 | **+ Panel** → **Read from photo** with `7024012345-panel-2.jpg`, then `-3` | Panels 2 and 3; history: "added panel N: number read from a photo of the panel label" | |
 | 2.16 | **+ Panel** → **Read from photo** with `7024012345-panel-4-sideways.jpg` | Panel 4, read although the label lies on its side (it may take one more read, ~6–14 s) | |
 | 2.17 | **+ Panel** → **Read from photo** with `7024054321-panel-1.jpg` | Warning: the label is of order 7024054321; panel 1 is not added twice | |
 | 2.18 | Panel 1: **Add current transformer** twice and **Add voltage transformer** once; panel 2: **Add circuit breaker** twice | *Current transformer 1* and *2*, *Voltage transformer 1*, *Circuit breaker 1* and *2*: each with its own photos, values and approval | |
