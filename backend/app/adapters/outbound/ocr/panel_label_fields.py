@@ -101,7 +101,8 @@ def _panel_value_to_the_right(anchor: Line, lines: list[Line]) -> Extraction | N
             continue
         if found := _panel_value(compact(line.text.upper()), line):
             raw = f"{anchor.text} {line.text}"
-            return Extraction(found.value, min(found.score, anchor.score), raw, found.corrected, union(anchor, line))
+            # the value's own confidence: the name only says where the number is, it does not vouch for it
+            return Extraction(found.value, found.score, raw, found.corrected, union(anchor, line))
         return None  # the next text on the row is not the number
     return None
 

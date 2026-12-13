@@ -20,6 +20,7 @@ from app.core.domain.fields import Field as DomainField
 from app.core.domain.fields import Reading
 from app.core.domain.history import Action, HistoryEntry
 from app.core.ports.order_repository import DeviceMatch, OrderSummary
+from app.core.use_cases.read_panel_label import LabelValue, PanelLabel
 
 
 class Request(BaseModel):
@@ -54,6 +55,31 @@ class ConfirmFieldRequest(Request):
 
 
 # --- responses -----------------------------------------------------------------
+
+
+class LabelValueResponse(BaseModel):
+    value: str
+    confidence: float
+    corrected: bool
+    reliable: bool  # false: show it marked, a person checks it before saving
+
+
+class PanelLabelResponse(BaseModel):
+    """What a panel's label says; null where nothing fitting was read. Nothing is stored."""
+
+    order_no: LabelValueResponse | None
+    panel_number: LabelValueResponse | None
+
+    @classmethod
+    def of(cls, label: PanelLabel) -> "PanelLabelResponse":
+        def value(found: LabelValue | None) -> LabelValueResponse | None:
+            if found is None:
+                return None
+            return LabelValueResponse(
+                value=found.value, confidence=found.confidence, corrected=found.corrected, reliable=found.reliable
+            )
+
+        return cls(order_no=value(label.order_no), panel_number=value(label.panel_number))
 
 
 class MeResponse(BaseModel):

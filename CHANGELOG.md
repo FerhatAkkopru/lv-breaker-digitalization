@@ -14,6 +14,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
   on a device label) and the panel number after "TEK H. PANO", with the same turning and look-alike fixes as
   device labels; a sample panel label with made-up values (`docs/images/sample-panel-label.jpg`, drawn by
   `experiments/samples/make_panel_label.py`) as the brief asks
+- `POST /api/panel-labels/read`: reads the order and panel number from a panel label photo (turned upright as
+  the person asked) while the request waits; nothing is stored, each value says whether it was read reliably
+- The evaluation script tries another confidence threshold with `--threshold`
 - The reader evaluation script also reads the breakers' CSV labels (only the field columns), counts values
   found where none is expected, and tries a detection size with `--detection-max-side`
 

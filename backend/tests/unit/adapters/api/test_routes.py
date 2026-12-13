@@ -32,6 +32,7 @@ from app.core.use_cases.manage_orders import (
     RemoveDevice,
     RemovePanel,
 )
+from app.core.use_cases.read_panel_label import ReadPanelLabel
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
@@ -41,6 +42,19 @@ from tests.unit.core.fakes import FakeVisionReader, InMemoryOrderRepository
 ORDER = "1234567890"
 ALI = {"Authorization": "Demo ali"}
 AYSE = {"Authorization": "Demo ayse"}
+
+
+class PanelLabelStandIn:
+    """Reads a panel label: the order number surely, the panel number not quite; remembers the photo's size."""
+
+    size: tuple[int, int] | None = None
+
+    def read_panel_label(self, image: bytes) -> list[DetectedField]:
+        self.size = Image.open(BytesIO(image)).size
+        return [
+            DetectedField("order_no", "7024012345", 0.99, False, (0, 0, 100, 20)),
+            DetectedField("panel_number", "12", 0.90, False, (0, 40, 100, 60)),
+        ]
 
 
 class OcrStandIn:
@@ -104,9 +118,10 @@ def client(tmp_path) -> Client:
         approve_device=ApproveDevice(orders),
         reopen_device=ReopenDevice(orders),
         make_report=MakeReport(orders, [XlsxReportWriter(), PdfReportWriter()]),
+        read_panel_label=ReadPanelLabel(PanelLabelStandIn(), photos),
     )
     client = Client(create_app(services))
-    client.orders, client.photos = orders, photos
+    client.orders, client.photos, client.services = orders, photos, services
     return client
 
 
@@ -393,6 +408,27 @@ def test_an_order_can_be_deleted(client):
     assert deleted.status_code == 204
     assert client.get(f"/api/orders/{ORDER}", headers=ALI).status_code == 404
     assert client.delete(f"/api/orders/{ORDER}", headers=as_ali(etag)).status_code == 404
+
+
+def test_a_panel_label_photo_fills_in_the_order_and_panel_number_without_being_stored(client, tmp_path):
+    files = {"file": ("label.jpg", jpeg(), "image/jpeg")}
+
+    read = client.post("/api/panel-labels/read", files=files, data={"turn": "1"}, headers=ALI)
+
+    assert read.status_code == 200
+    assert read.json()["order_no"] == {"value": "7024012345", "confidence": 0.99, "corrected": False, "reliable": True}
+    assert (read.json()["panel_number"]["value"], read.json()["panel_number"]["reliable"]) == ("12", False)
+    assert client.services.read_panel_label._reader.size == (150, 200)  # the 200x150 photo turned a quarter
+    assert list(tmp_path.iterdir()) == []  # not stored
+    assert client.post("/api/panel-labels/read", files=files).status_code == 401  # signed in only
+
+
+def test_without_ocr_the_api_says_it_does_not_read_panel_labels(client):
+    no_ocr = Client(create_app(replace(client.services, read_panel_label=None)))
+
+    read = no_ocr.post("/api/panel-labels/read", files={"file": ("l.jpg", jpeg(), "image/jpeg")}, headers=ALI)
+
+    assert (read.status_code, read.json()["error"]) == (503, "panel_label_reading_off")
 
 
 def test_a_decision_on_a_field_can_be_taken_back(client):

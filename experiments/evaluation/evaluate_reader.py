@@ -9,7 +9,8 @@ The labels live in data/labels/ (git-ignored, like the photos), in one of two fo
 
 The photos are in data/raw/<device_type>/. Each field counts as right, wrong, missed (on the photo, not
 found) or extra (found although not on the photo). Values are printed only with --show, so the output can go
-on a slide. --detection-max-side tries a text detection size (OCR_DETECTION_MAX_SIDE, 1280 as in the app;
+on a slide. --threshold tries another confidence threshold for "sure" (OCR_CONFIDENCE_THRESHOLD, 0.95 in the
+app). --detection-max-side tries a text detection size (OCR_DETECTION_MAX_SIDE, 1280 as in the app;
 0 for full size) without changing .env.
 
 Usage (from backend/, so the app and its OCR models are used):
@@ -60,6 +61,9 @@ def main() -> None:
     parser.add_argument(
         "--detection-max-side", type=int, default=1280, help="as OCR_DETECTION_MAX_SIDE; 0 scans at full size"
     )
+    parser.add_argument(
+        "--threshold", type=float, default=0.95, help="as OCR_CONFIDENCE_THRESHOLD: from here a value counts as sure"
+    )
     args = parser.parse_args()
 
     device_type, labels = load_labels(args.labels)
@@ -78,7 +82,7 @@ def main() -> None:
             got = found.get(field)
             value = got.value if got else None
             result = outcome(want, value)
-            sure = got is not None and got.confidence >= 0.95 and not got.corrected
+            sure = got is not None and got.confidence >= args.threshold and not got.corrected
             counts[result] += 1
             if got is not None:
                 counts["sure" if sure else "to check"] += 1
@@ -89,6 +93,7 @@ def main() -> None:
 
     total = sum(counts[k] for k in ("right", "wrong", "missed", "extra"))
     scanned = f"detection max side {size}" if size else "detection at full size"
+    scanned += f", threshold {args.threshold}"
     print(
         f"\n{device_type.value}, {scanned}: {counts['right']}/{total} right, {counts['wrong']} wrong, "
         f"{counts['missed']} missed, {counts['extra']} extra; of the values found {counts['sure']} sure "

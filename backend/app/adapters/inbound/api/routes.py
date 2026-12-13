@@ -99,6 +99,26 @@ def get_order(order_no: str, services: ServicesDep, user: CurrentUser, response:
     return _current(services, response, order_no)
 
 
+@router.post("/panel-labels/read", tags=["orders"])
+def read_panel_label(
+    file: Annotated[UploadFile, File(description="one photo of a panel's label")],
+    services: ServicesDep,
+    user: CurrentUser,
+    turn: Annotated[int, Form(ge=0, le=3, description="quarter turns clockwise to stand it upright")] = 0,
+) -> schemas.PanelLabelResponse:
+    """Read the order number and the panel number from a panel's label, to fill in a form; nothing is stored.
+
+    Each value says whether it was read reliably; the others are for a person to check. Takes a few seconds:
+    the photo is read while the request waits (the first one also loads the OCR models).
+    """
+    if services.read_panel_label is None:
+        raise ApiError(503, "panel_label_reading_off", "this server does not read photos")
+    data = file.file.read(services.photo_max_bytes + 1)  # never read more than the limit into memory
+    if len(data) > services.photo_max_bytes:
+        raise InvalidPhoto(f"larger than {services.photo_max_bytes // (1024 * 1024)} MB")
+    return schemas.PanelLabelResponse.of(services.read_panel_label.execute(data, turn))
+
+
 @router.patch("/orders/{order_no}", tags=["orders"])
 def edit_order(
     order_no: str,

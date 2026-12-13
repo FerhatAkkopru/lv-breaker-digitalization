@@ -44,6 +44,7 @@ from app.core.use_cases.manage_orders import (
     RemovePanel,
 )
 from app.core.use_cases.read_next_photo import ReadNextPhoto
+from app.core.use_cases.read_panel_label import ReadPanelLabel
 from app.core.use_cases.read_photo import FailPhotoReading, ReadPhoto
 from app.core.use_cases.review_device import ApproveDevice, ConfirmField, ReopenDevice, UndoFieldConfirmation
 from app.core.use_cases.second_opinion import AskSecondOpinion
@@ -56,8 +57,9 @@ log = logging.getLogger(__name__)
 def build_services(settings: Settings) -> Services:
     """Wire the real adapters into the API's use cases.
 
-    The API never runs OCR: the reading worker does. It talks to the LLM only when a person asks again
-    for a second opinion that could not be had.
+    Device photos are read by the reading worker, never here. The API reads one kind of photo itself: a
+    panel's label, to fill in the form for a new order or panel while the person waits (models load on the
+    first such photo). It talks to the LLM only when a person asks again for a second opinion.
     """
     orders = SqlOrderRepository(create_database_engine(settings.database_url))
     photos = LocalPhotoStorage(settings.photo_dir, max_bytes=settings.photo_max_bytes, max_side=settings.photo_max_side)
@@ -89,6 +91,7 @@ def build_services(settings: Settings) -> Services:
         ask_second_opinion=(
             AskSecondOpinion(orders, photos, vision, settings.ocr_confidence_threshold) if vision else None
         ),
+        read_panel_label=ReadPanelLabel(build_ocr(settings), photos, settings.ocr_confidence_threshold),
         photos_per_upload=settings.photos_per_upload,
         photo_max_bytes=settings.photo_max_bytes,
     )

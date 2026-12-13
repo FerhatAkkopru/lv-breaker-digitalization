@@ -71,3 +71,9 @@ def test_a_photo_without_a_panel_label_finds_nothing():
     found = extract_panel_label([line("SIEMENS"), line("PUSH TO TRIP")])
 
     assert found == {"order_no": None, "panel_number": None}
+
+
+def test_the_panel_number_keeps_its_own_confidence_when_its_name_is_read_less_surely():
+    lines = [line("TEK H. PANO", (372, 668, 590, 706), score=0.90), line(": 12", (643, 662, 708, 698), score=0.99)]
+
+    assert extract_panel_number(lines).score == 0.99
