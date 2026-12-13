@@ -1,0 +1,125 @@
+# Test scenarios
+
+Hand tests of every feature, with what should happen. Run them before a demo or a release, in order: later
+scenarios use the order made in the earlier ones. The automated tests (`uv run pytest`, `npm run build && npm run
+lint`) check the rules; these check that a person can actually do the work on the screens.
+
+Put a tick in the last column as you go, and note anything unexpected under the table.
+
+## Before you start
+
+- `make up`, then open http://localhost:8080 (`make down` first if something already listens on 8000 or 8080).
+- Have ready: 3–5 photos of one breaker (front label, side label, yellow label), one photo of a **different**
+  breaker, one blurred photo, and a non-image file renamed to `.jpg`. Keep them in `data/`, never in the repo.
+- Use a made-up order number such as `1234567890`. On slides and screenshots mask real ID numbers.
+- A second browser window (or a private window) signed in as another demo user, for the scenarios marked *two
+  people*.
+
+## 1. Sign-in and screens
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 1.1 | Open the app without signing in | The sign-in screen; nothing else loads | |
+| 1.2 | Sign in as `nobody` | "This name is not on the demo user list." | |
+| 1.3 | Sign in as `ali` | The order list; the user icon shows `ali` | |
+| 1.4 | Switch the theme with the sun/moon icon, reload | The theme stays after the reload | |
+| 1.5 | Make the window phone-sized (or open on a phone) | The menu folds away; every screen below is usable with a thumb | |
+
+## 2. Orders and panels
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 2.1 | **New order** with `123` | Refused: not a valid order number | |
+| 2.2 | New order `1234567890`, customer and cubicle type filled in | The order page opens, "no panels yet" | |
+| 2.3 | Create `1234567890` again | Refused: already exists | |
+| 2.4 | Add panel 1, then panel 1 again | The second is refused | |
+| 2.5 | Add panel 2, **Mark as having no devices** | Panel 2 is *Complete* without devices | |
+| 2.6 | Add panel 3, remove it with the bin icon (answer the question) | Panel 3 is gone; history: "removed panel 3" | |
+
+## 3. Photos and reading
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 3.1 | Panel 1 → **Add circuit breaker** | *Circuit breaker 1*, no photos yet | |
+| 3.2 | Upload the non-image file | Refused, nothing is stored | |
+| 3.3 | Upload six photos at once | "Upload at most 5 photos at once." | |
+| 3.4 | Upload the 3–5 photos of the breaker | Thumbnails with a spinner, then ticks one by one; you can leave the page meanwhile | |
+| 3.5 | Watch the fields while photos are read | **Approve** stays off until every photo is read | |
+| 3.6 | Tap a thumbnail | The photo opens large; the arrows (or ← →) go to the next one, the back arrow closes it | |
+| 3.7 | Upload the blurred photo | Read, but its values are weak or missing; nothing becomes trusted from it alone | |
+| 3.8 | Stop the worker (`docker compose stop worker`) during a reading, start it again | The photo is read after the restart, not lost | |
+
+## 4. Review
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 4.1 | Look at the field list | Each field is *Read reliably*, *Needs review* or empty, with a reason on the right when it needs review | |
+| 4.2 | Open a field read on several photos | One card per different value, "N readings, photos …", a crop per photo | |
+| 4.3 | Tap a crop, then **Whole photo** | The crop large, then the whole photo it came from | |
+| 4.4 | **Use this value** on a *Needs review* field | *Confirmed · ali*; the next open field opens by itself | |
+| 4.5 | On that card, **Undo choice** | Back to how the readings decided it; history: "took back the decision on: …" | |
+| 4.6 | Pencil on a card, change one character, **Save** | The corrected value is confirmed | |
+| 4.7 | **Type another value** with a wrong format (e.g. `OE/1`) | Asked whether to keep it anyway; **Cancel** keeps nothing | |
+| 4.8 | Same again, **Keep it anyway** | Confirmed with "unexpected format, kept on purpose"; history says so | |
+| 4.9 | **Undo** next to "Confirmed" for that typed value | The field needs review again | |
+| 4.10 | On *MLFB options (Z=)*, **Not on the label** | Confirmed as empty; for a required field the button is not there | |
+| 4.11 | With `LLM_MODEL` set: a field in doubt after the last photo | An *LLM* reading appears on the same crop; LLM alone never makes a field *Read reliably* | |
+| 4.12 | With the LLM unreachable (stop Ollama) | A bar says why there is no second opinion; **Ask again** works once it is back | |
+
+## 5. Removing photos
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 5.1 | Upload the photo of the **other** breaker | An orange bar: the photos may show more than one breaker, naming the photos; the ID field shows two cards | |
+| 5.2 | Remove that photo (bin on its thumbnail, answer the question) | The bar and its card are gone; the field is decided from the rest | |
+| 5.3 | Try to remove a photo while it is being read | Refused: it is still being read | |
+| 5.4 | Confirm a value that only one photo shows, then remove that photo | The field needs review again, the value waits in the input with "The photo this value was read from was removed…"; history: "decision to check again: …" | |
+| 5.5 | Confirm a value two photos show, remove one of them | The decision stays | |
+| 5.6 | Type a value yourself, then remove a photo | The typed value stays | |
+
+## 6. Approve, reopen, remove
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 6.1 | **Approve** while a field needs review | Off, with the reason on hover | |
+| 6.2 | Decide every field, **Approve** | *Approved by ali*; nothing can be changed, photos cannot be added or removed | |
+| 6.3 | Try to remove the approved breaker | Refused: reopen it first | |
+| 6.4 | **Reopen**, change a value, approve again | Works; history shows reopen and the new approval | |
+| 6.5 | Add a second breaker by mistake, remove it | It is gone with its photos; *Circuit breaker 2* becomes 1 if the first is removed | |
+
+## 7. Report
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 7.1 | While a panel is open: **Report → PDF** and **Excel** | File names end in `_PL_DRAFT`; "DRAFT" on every page; unapproved breakers show "ONAY BEKLİYOR" | |
+| 7.2 | Complete every panel, download both again | `…_PL.pdf` / `.xlsx` without DRAFT | |
+| 7.3 | Lay the PDF next to the customer's sample | Same columns and order; yellow label on two lines without dashes; the ID cell green when a person confirmed it; "Controlled by" lists the approvers | |
+| 7.4 | Type `=1+1` as a value (keep it anyway), open the Excel | Shown as text, not a formula | |
+| 7.5 | Order list | The order shows *Ready for report* | |
+
+## 8. Search, history, two people
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 8.1 | Order list search with 2 characters | Only the order list filters; breakers are searched from 3 characters | |
+| 8.2 | Search part of an ID number, of an MLFB, of a yellow label | Matching breakers from every order, each a link to its page | |
+| 8.3 | Order page → **History** | Newest first; every breaker line names *Panel · Circuit breaker* as a link, or *removed breaker* | |
+| 8.4 | Breaker page → **History** | Only that breaker's lines | |
+| 8.5 | *Two people*: both open the same breaker; `ali` confirms a field, then `ayse` confirms another without reloading | `ayse` is told `ali` changed the order in between; after a reload her change goes through | |
+
+## 9. Security and operations
+
+| # | Do | Expect | ✓ |
+|---|---|---|---|
+| 9.1 | `curl -i localhost:8080/api/orders` (no sign-in) | `401` | |
+| 9.2 | `curl -sI localhost:8080 \| grep -i -E "content-security\|x-frame\|nosniff"` | All three headers are there | |
+| 9.3 | Browser console on every screen | No errors, no CSP violations | |
+| 9.4 | Upload a photo with GPS data; in the viewer save it (right-click → Save image) and check its EXIF | No EXIF, no GPS | |
+| 9.5 | `make audit` | No known vulnerabilities | |
+| 9.6 | `make db-backup`, then `make db-restore FILE=...` | The orders are the same afterwards | |
+| 9.7 | `make db-check-migrations` | Every migration up, down and up again; no difference to the code | |
+| 9.8 | `git status` and `git log -p` on the release branch | No photos, PDFs, `.env` or real ID numbers | |
+
+## Notes
+
+<!-- What went wrong, with the scenario number, e.g. "4.6: the input lost focus on a phone" -->
