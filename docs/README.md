@@ -2,6 +2,7 @@
 
 | Document | For | What it covers |
 |---|---|---|
+| [design-decisions.md](design-decisions.md) | reviewers, developers | every choice with its reason and measurements: scope, architecture, reading, data, screens, report, Docker |
 | [architecture.md](architecture.md) | developers, reviewers | containers, hexagonal layers, the path from photo to report, data model, concurrency, deployment |
 | [reading-and-review.md](reading-and-review.md) | developers, quality control | fields and formats, OCR and extraction, merging photos, when a value is trusted, the LLM's second opinion, warnings |
 | [security.md](security.md) | reviewers, IT | OWASP Top 10:2025 checklist, browser protections, limits, privacy, what is left for production |
