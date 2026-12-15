@@ -4,13 +4,16 @@
 #
 # Build (from the repository root):
 #   docker build -t lv-frontend:dev frontend
+#
+# Published for linux/amd64 and linux/arm64. The build stage always runs on the builder's own platform
+# (the files it makes are the same for every platform), so only the small nginx stage differs.
 
 ARG NODE_IMAGE=node:22-alpine
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29-alpine
 
 
 # --- build: the static files, from package-lock.json only ----------------------------
-FROM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund

@@ -9,20 +9,48 @@ Documentation: [architecture](docs/architecture.md) · [reading and review](docs
 [design decisions](docs/design-decisions.md) · [security](docs/security.md) · [user guide](docs/user-guide.md) ·
 [test scenarios](docs/test-scenarios.md)
 
-## Quick start
+## Download and run
 
-You need Docker Desktop. On Apple Silicon, turn on *Use Rosetta for x86_64/amd64 emulation* in its settings.
+The ready-built images are on ghcr.io; nothing has to be built. It takes Docker and three commands.
+
+**1. Install Docker Desktop** from [docs.docker.com/get-started/get-docker](https://docs.docker.com/get-started/get-docker/)
+and start it. Then, by computer:
+
+| Computer | Before the first start |
+|---|---|
+| Windows (Intel or AMD) | Nothing more |
+| Mac with Apple silicon (M1, M2, ...) | Docker Desktop → Settings → General: turn on *Use Rosetta for x86_64/amd64 emulation on Apple Silicon* |
+| Mac with Intel | Nothing more |
+| Linux (x86_64) | Docker Engine with the Compose plugin is enough; let the containers write photos: `mkdir -p data/photos && sudo chown 10001:10001 data/photos` (inside the folder of step 2) |
+
+**2. Get the code:** download the ZIP of the [latest release](https://github.com/FerhatAkkopru/lv-breaker-digitalization/releases/latest)
+(*Source code (zip)*) and unzip it, or `git clone https://github.com/FerhatAkkopru/lv-breaker-digitalization.git`.
+
+**3. Start it** in a terminal, inside that folder:
 
 ```bash
-cp .env.example .env   # change the password in all three places (letters, digits, - _ . ~ only)
-make up                # builds the images, then starts the database, migrations, API, worker and screens
+# macOS and Linux
+cp .env.example .env
+docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
 ```
 
-Open http://localhost:8080 and sign in as `ali`. To try it without company photos, create an order with
+```powershell
+# Windows (PowerShell)
+Copy-Item .env.example .env
+docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
+```
+
+The first start downloads the images, which takes a few minutes. `.env.example` works as it is on your own computer; change its password
+(in all three places) for anything shared. With `make`, `make up-release` does the same.
+
+**4. Open http://localhost:8080** and sign in as `ali`. To try it without company photos, create an order with
 **Read from photo** and one of the made-up panel labels in [`docs/images/panel-labels/`](docs/images/panel-labels/);
 the [user guide](docs/user-guide.md) walks through the rest and [test scenarios](docs/test-scenarios.md) lists
-what to expect. If you received the ready-built images instead of building them, see
-[Running the released images](#running-the-released-images).
+what to expect. `docker compose down` stops it; the data stays for the next start.
+
+The backend image is `linux/amd64` only (PaddlePaddle has no Linux arm64 wheel), which is why a Mac with Apple
+silicon needs Rosetta; photos are read there several times slower than on an Intel or AMD computer. The
+frontend image is published for both. To build the images yourself instead, see [Running with Docker](#running-with-docker).
 
 ## Problem
 
@@ -141,27 +169,11 @@ Do not run `docker compose config` without `--quiet`: it prints the resolved fil
 
 ### Running the released images
 
-Every version tag builds both images in GitHub Actions and publishes them as
-`ghcr.io/<owner>/lv-backend:<version>` and `ghcr.io/<owner>/lv-frontend:<version>` (and `latest`). They are built
-from this repository only, so they hold no company photos and no passwords. To run them without building,
-`docker-compose.yml` expects them under the names it builds (`lv-backend:dev`, `lv-frontend:dev`):
-
-```bash
-# either pull them (needs read access to the packages: docker login ghcr.io)
-docker pull ghcr.io/<owner>/lv-backend:v0.13.0
-docker pull ghcr.io/<owner>/lv-frontend:v0.13.0
-# or load them from a saved file
-docker load -i lv-images-v0.13.0.tar.gz
-
-docker tag ghcr.io/<owner>/lv-backend:v0.13.0 lv-backend:dev
-docker tag ghcr.io/<owner>/lv-frontend:v0.13.0 lv-frontend:dev
-cp .env.example .env            # change the password in all three places
-docker compose up -d --no-build # then http://localhost:8080
-```
-
-The saved file is made with
-`docker save ghcr.io/<owner>/lv-backend:v0.13.0 ghcr.io/<owner>/lv-frontend:v0.13.0 | gzip > lv-images-v0.13.0.tar.gz`.
-The backend image is `linux/amd64`, so on Apple Silicon it runs under Rosetta.
+`make up-release` (or the `docker compose ... docker-compose.release.yml` command under
+[Download and run](#download-and-run)) starts the images published on ghcr.io instead of building them:
+`latest` by default, one version with `LV_VERSION=v0.13.1 make up-release`. A tag builds and publishes them in
+GitHub Actions from this repository only, so they hold no company photos and no passwords. To pull one by hand
+on a Mac with Apple silicon, add `--platform linux/amd64` for the backend.
 
 ## Running locally
 

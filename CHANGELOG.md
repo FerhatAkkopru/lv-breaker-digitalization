@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-15
+
+### Added
+- `make up-release` and `docker-compose.release.yml`: run the images published on ghcr.io without building
+- The frontend image is published for linux/arm64 too, so it runs natively on Apple Silicon; its build stage
+  runs on the builder's own platform. CI builds both platforms
+
+### Changed
+- README: a quick start, the panel label reading (brief 3.1) and the Search page described, the design details
+  moved to `docs/design-decisions.md`
+
 ## [0.13.0] - 2026-12-14
 
 ### Added

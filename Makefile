@@ -12,13 +12,16 @@ TO           ?= -1
 N            ?= 2
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs workers dev-api dev-worker dev-ui check db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations audit
+.PHONY: help up up-release down logs workers dev-api dev-worker dev-ui check db-status db-history db-upgrade db-downgrade db-backup db-restore db-check-migrations audit
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
 
 up: ## Build and start everything; the screens are then on http://localhost:8080
 	$(COMPOSE) up -d --build
+
+up-release: ## Start everything from the published images, no build (LV_VERSION=v0.13.1; latest by default)
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
 
 down: ## Stop everything (data volumes are kept)
 	$(COMPOSE) down
