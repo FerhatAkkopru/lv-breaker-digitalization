@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Backend image (linux/amd64, as PaddlePaddle has no Linux arm64 wheel)
         uses: docker/build-push-action@v6
         with:
