@@ -9,48 +9,36 @@ Documentation: [architecture](docs/architecture.md) · [reading and review](docs
 [design decisions](docs/design-decisions.md) · [security](docs/security.md) · [user guide](docs/user-guide.md) ·
 [test scenarios](docs/test-scenarios.md)
 
-## Download and run
+## Getting started
 
-The ready-built images are on ghcr.io; nothing has to be built. It takes Docker and three commands.
+You need Docker with Compose (Docker Desktop on Windows and macOS). Before the first start:
 
-**1. Install Docker Desktop** from [docs.docker.com/get-started/get-docker](https://docs.docker.com/get-started/get-docker/)
-and start it. Then, by computer:
-
-| Computer | Before the first start |
-|---|---|
-| Windows (Intel or AMD) | Nothing more |
-| Mac with Apple silicon (M1, M2, ...) | Docker Desktop → Settings → General: turn on *Use Rosetta for x86_64/amd64 emulation on Apple Silicon* |
-| Mac with Intel | Nothing more |
-| Linux (x86_64) | Docker Engine with the Compose plugin is enough; let the containers write photos: `mkdir -p data/photos && sudo chown 10001:10001 data/photos` (inside the folder of step 2) |
-
-**2. Get the code:** download the ZIP of the [latest release](https://github.com/FerhatAkkopru/lv-breaker-digitalization/releases/latest)
-(*Source code (zip)*) and unzip it, or `git clone https://github.com/FerhatAkkopru/lv-breaker-digitalization.git`.
-
-**3. Start it** in a terminal, inside that folder:
+- **Mac with Apple silicon (M1, M2, ...):** Docker Desktop → Settings → General: turn on *Use Rosetta for
+  x86_64/amd64 emulation on Apple Silicon*. The backend image is `linux/amd64` (see below).
+- **Linux:** let the containers write photos: `mkdir -p data/photos && sudo chown 10001:10001 data/photos`
+  (inside the repository folder).
 
 ```bash
-# macOS and Linux
-cp .env.example .env
-docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
+git clone https://github.com/FerhatAkkopru/lv-breaker-digitalization.git
+cd lv-breaker-digitalization
+cp .env.example .env    # Windows PowerShell: Copy-Item .env.example .env
+make up                 # without make (e.g. Windows): docker compose up -d --build
 ```
 
-```powershell
-# Windows (PowerShell)
-Copy-Item .env.example .env
-docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
-```
+The first start builds the images and downloads the OCR models: about 5 minutes on an Intel or AMD computer,
+about 15 on a Mac with Apple silicon; later starts take seconds. `.env.example` works as it is on your own
+computer; change its password (in all three places) for anything shared.
 
-The first start downloads the images, which takes a few minutes. `.env.example` works as it is on your own computer; change its password
-(in all three places) for anything shared. With `make`, `make up-release` does the same.
-
-**4. Open http://localhost:8080** and sign in as `ali`. To try it without company photos, create an order with
+Open **http://localhost:8080** and sign in as `ali`. To try it without company photos, create an order with
 **Read from photo** and one of the made-up panel labels in [`docs/images/panel-labels/`](docs/images/panel-labels/);
 the [user guide](docs/user-guide.md) walks through the rest and [test scenarios](docs/test-scenarios.md) lists
-what to expect. `docker compose down` stops it; the data stays for the next start.
+what to expect. `make down` (or `docker compose down`) stops it; the data stays for the next start.
 
-The backend image is `linux/amd64` only (PaddlePaddle has no Linux arm64 wheel), which is why a Mac with Apple
-silicon needs Rosetta; photos are read there several times slower than on an Intel or AMD computer. The
-frontend image is published for both. To build the images yourself instead, see [Running with Docker](#running-with-docker).
+To skip the build, the ready-built images can be pulled instead: [docs/docker-images.md](docs/docker-images.md).
+
+PaddlePaddle, the engine under PaddleOCR, has no Linux package for arm64, and containers are always Linux. So
+the backend image is `linux/amd64`, which a Mac with Apple silicon runs under Rosetta, reading photos several
+times slower. For full speed on such a Mac, run the backend natively as under [Running locally](#running-locally).
 
 ## Problem
 
@@ -122,7 +110,8 @@ The reasons, the measurements and the smaller decisions are in
 │       ├── common/     # page header, status chips, theme switch, image loading, history
 │       ├── orders/     # order list, new order (read from a label photo), order page, search page, report menu
 │       └── devices/    # device page: photos, photo and crop viewers, fields and their review
-├── docs/               # design decisions, architecture, reading and review, security, user guide, test scenarios
+├── docs/               # design decisions, architecture, reading and review, security, user guide, test scenarios,
+│                       # running the ready-built images
 │   └── images/panel-labels/  # made-up panel labels to try "Read from photo"
 ├── experiments/        # measurements and tools, not used by the running app
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
@@ -131,6 +120,7 @@ The reasons, the measurements and the smaller decisions are in
 │   └── samples/        # draws the made-up panel labels
 ├── .github/            # CI on every pull request, images and release on a version tag, Dependabot
 ├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API, the worker and the screens, localhost only
+├── docker-compose.release.yml  # the same with the ready-built images from ghcr.io
 ├── Makefile            # shortcuts for running, local development, migrations and backups
 ├── .env.example
 └── CHANGELOG.md
@@ -138,19 +128,9 @@ The reasons, the measurements and the smaller decisions are in
 
 ## Running with Docker
 
-You need Docker Desktop. On Apple Silicon, turn on *Use Rosetta for x86_64/amd64 emulation* in
-Docker Desktop settings. The first build takes a while (about 15 minutes under emulation); later
-builds reuse the cached layers and take seconds.
-
-```bash
-cp .env.example .env   # change the password in all three places (letters, digits, - _ . ~ only)
-make up                # db, then migrations, then the API, the reading worker and the screens
-```
-
-Open http://localhost:8080 and sign in as `ali`. The API's own documentation is at http://localhost:8000/docs
-(**Authorize** with `Demo ali`). Photos are kept in `data/photos` (git-ignored), shared by the
-API and the worker. Under emulation on a Mac the worker reads a photo much more slowly than natively; for
-day-to-day work use the local setup below.
+`make up` builds and starts everything (see [Getting started](#getting-started)). The API's own documentation is
+at http://localhost:8000/docs (**Authorize** with `Demo ali`). Photos are kept in `data/photos` (git-ignored),
+shared by the API and the worker.
 
 | Command | What it does |
 |---|---|
@@ -167,24 +147,20 @@ day-to-day work use the local setup below.
 
 Do not run `docker compose config` without `--quiet`: it prints the resolved file, passwords included.
 
-### Running the released images
-
-`make up-release` (or the `docker compose ... docker-compose.release.yml` command under
-[Download and run](#download-and-run)) starts the images published on ghcr.io instead of building them:
-`latest` by default, one version with `LV_VERSION=v0.13.1 make up-release`. A tag builds and publishes them in
-GitHub Actions from this repository only, so they hold no company photos and no passwords. To pull one by hand
-on a Mac with Apple silicon, add `--platform linux/amd64` for the backend.
-
 ## Running locally
 
 For development, run the database in Docker and everything else natively (fast OCR, reload on change),
-each in its own terminal:
+each in its own terminal. Needs [uv](https://docs.astral.sh/uv/) and Node.js 22.
 
 ```bash
-make dev-api       # database in Docker, migrations, API with --reload on :8000
-make dev-worker    # the reading worker
+make dev-api       # database in Docker, migrations, then the API with --reload on :8000
+make dev-worker    # the reading worker: reads the uploaded device photos
 make dev-ui        # the screens on http://localhost:5173
 ```
+
+The API only stores and queues an uploaded device photo; the reading worker takes it from the queue, runs OCR
+(and asks the LLM about doubtful fields) and saves the readings. Without a worker, photos stay *waiting*. A panel
+label is the one photo the API reads itself, because the person waits at the form.
 
 After a change to the API, `cd frontend && npm run api:types` regenerates the screen's API types.
 
