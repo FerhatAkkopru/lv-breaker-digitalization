@@ -6,7 +6,11 @@ Actions from this repository only (so they hold no company photos and no passwor
 - `ghcr.io/ferhatakkopru/lv-backend`: the API and the reading worker, with the OCR models inside
 - `ghcr.io/ferhatakkopru/lv-frontend`: the screens behind nginx
 
-Each is tagged with its version (`v0.14.0`, ...) and `latest`. Running them skips the build of
+Each is tagged with its version (`v0.14.0`, ...) and `latest`. They are public: their pages are
+[lv-backend](https://github.com/FerhatAkkopru/lv-breaker-digitalization/pkgs/container/lv-backend) and
+[lv-frontend](https://github.com/FerhatAkkopru/lv-breaker-digitalization/pkgs/container/lv-frontend), and the
+repository page lists them under *Packages*. Nothing has to be downloaded by hand: the command below names
+them, and Docker pulls them from ghcr.io by itself, with no sign-in. Running them skips the build of
 [Getting started](../README.md#getting-started); everything else is the same.
 
 ## Before the first start
