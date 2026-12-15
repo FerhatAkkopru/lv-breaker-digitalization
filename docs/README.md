@@ -8,4 +8,10 @@
 | [user-guide.md](user-guide.md) | quality control | the screens step by step, from a new order to the customer's report |
 | [test-scenarios.md](test-scenarios.md) | everyone who tries the system | hand tests of every feature with expected results, to run before a demo or a release |
 
-The diagrams are Mermaid; GitHub draws them in place.
+[`images/panel-labels/`](images/panel-labels/) holds made-up panel labels (the brief asks the developer to
+provide one, 3.1) to try **Read from photo** without company photos: one order with three panels, a fourth
+panel photographed sideways and a panel of another order. `images/sample-panel-label.jpg` is the single
+example. They are drawn by `experiments/samples/make_panel_label.py`.
+
+Start with the [README](../README.md) for how to run the app and what the brief asks; the diagrams here are
+Mermaid, which GitHub draws in place.

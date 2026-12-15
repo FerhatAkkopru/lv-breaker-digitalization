@@ -6,7 +6,38 @@ from photos, let the user check and approve it, and store it by order and panel 
 This project is my case study for the Siemens Quality Control Part-Time Full Stack Developer position.
 
 Documentation: [architecture](docs/architecture.md) · [reading and review](docs/reading-and-review.md) ·
-[security](docs/security.md) · [user guide](docs/user-guide.md)
+[security](docs/security.md) · [user guide](docs/user-guide.md) · [test scenarios](docs/test-scenarios.md)
+
+## Quick start
+
+You need Docker Desktop. On Apple Silicon, turn on *Use Rosetta for x86_64/amd64 emulation* in its settings.
+
+```bash
+cp .env.example .env   # change the password in all three places (letters, digits, - _ . ~ only)
+make up                # builds the images, then starts the database, migrations, API, worker and screens
+```
+
+Open http://localhost:8080 and sign in as `ali`. To try it without company photos, create an order with
+**Read from photo** and one of the made-up panel labels in [`docs/images/panel-labels/`](docs/images/panel-labels/);
+the [user guide](docs/user-guide.md) walks through the rest and [test scenarios](docs/test-scenarios.md) lists
+what to expect. If you received the ready-built images instead of building them, see
+[Running the released images](#running-the-released-images).
+
+## What the brief asks, and where it is
+
+| Brief | What the app does |
+|---|---|
+| 3.1 Order and panel number | Read from a photo of the panel label when an order or a panel is created; every device is stored under its order and panel. Sample labels: `docs/images/panel-labels/` |
+| 3.2 Circuit breaker | Yellow label, ID number, rated current (In), MLFB (3WA) and option codes; front and side photos are merged into one device |
+| 3.3 Current transformer | Ratio, serial number, yellow label; one record per transformer |
+| 3.4 Voltage transformer | Serial number (and the yellow label, when it is on the photo); one record per transformer |
+| 4.1 Upload | JPG, JPEG and PNG, several photos at once, each turned before upload if needed |
+| 4.2 AI image processing | PaddleOCR on the server, field rules per device type, a vision LLM's second opinion on doubtful fields |
+| 4.3 Check and approval | Every value is shown with the region it was read from; a person corrects, types or confirms it and approves the device. Doubtful values are never saved as certain |
+| 4.4 Order → Panel → Device type → Device | The data model and every screen follow this hierarchy |
+| 4.5 Search | Search page: choose an order, then one of its panels and a device type; or find a device in every order by part of its serial number, ID, MLFB or yellow label |
+| 4.6 Report | Excel and PDF per order, in the customer's own list format |
+| Outputs: documentation | This README and [`docs/`](docs/README.md) |
 
 ## Problem
 
@@ -18,7 +49,7 @@ This means reading and typing everything by hand, a risk of data entry errors,
 tracking files per order manually, preparing reports manually, and losing time
 when looking for past records.
 
-## Decisions so far
+## Design decisions
 
 **Devices:** the brief names three device groups, and all three are read:
 - **circuit breaker** (3WA): MLFB, option codes, ID number, rated current, yellow label;
@@ -28,6 +59,20 @@ when looking for past records.
 I started with the breaker (the most fields), then made the device type pluggable: a type is a list of fields
 with their formats in the core (`domain/device_types.py`) and its reading rules in the OCR adapter
 (`ocr/field_rules.py`). Merging photos, trust, review, history and the report work the same for every type.
+
+**Order and panel number from the panel label (brief 3.1):** when a person creates an order or adds a panel,
+**Read from photo** reads the order number and the panel number ("TEK H. PANO") from a photo of the panel
+label and fills in the form; the person checks the values and saves (`POST /api/panel-labels/read`). For the
+order number the value next to or under "ORDER NUMBER / SİPARİŞ" wins, then one starting with 7024, then the
+most confident; a value that is not 10 digits is not offered. A short panel number is read a second time on
+its own, cut from the end of its line, because OCR is less sure of one or two digits inside a longer line.
+A value that is not reliable is marked "check it against the label", and a label of another order gives a
+warning in the add-panel form. The label photo is not stored: it only fills a form, and the history notes
+that the number came from a label photo. The brief asks the developer to provide a sample label: made-up
+labels in the style of the brief's SIVACON S8 label are in `docs/images/panel-labels/`, drawn by
+`experiments/samples/make_panel_label.py --set` (one order with three panels, a fourth photographed sideways,
+and a panel of another order). This one reading runs in the API, not the queue, because the person is
+waiting at the form; the API loads the OCR models in the background when it starts.
 
 **Architecture:** Hexagonal (ports & adapters). The business rules live in `core`
 and don't depend on the framework, the database or the OCR engine.
@@ -134,8 +179,12 @@ script (`public/theme.js`, a file so the Content-Security-Policy can forbid inli
 app's own styles use only theme tokens (plus a light petrol tint in the light theme), so both schemes follow.
 
 **Turning a photo before upload:** chosen photos wait in a tray where each can be turned a quarter at a time
-(or left out) before they are sent; the turns go with the upload and the server stores the photo turned, so a
-sideways label is read once instead of being tried three ways.
+(or left out) before they are sent, and a tap shows one large to check it; the turns go with the upload and the
+server stores the photo turned, so the label is read once. A photo that comes in turned anyway is handled by the
+reader: if fields are missing and most of the text stands on its side, it reads the photo turned a quarter
+(the direction is taken from the text boxes it found, so usually one extra pass); if nothing could be read
+from a photo that has text, it reads it once more turned 180°. On a real upside-down transformer photo this
+gave the same values as the upright one.
 
 **Removing a photo:** a photo of another device or a blurred one can be removed from its thumbnail. For six
 seconds it can be undone: the screen waits before it sends the removal, so undoing only forgets the request
@@ -168,9 +217,14 @@ only when its order is deleted. A removed
 breaker's lines stay. The order page and each breaker's page show it behind a "History" toggle; on the order
 page each line names its breaker.
 
-**Search:** besides filtering the order list, the search box finds devices in every order by part of their
-ID number, MLFB, serial number or yellow label ("which panel holds ...789012?"), from three characters on. Only decided
-values are searched, not readings nobody kept; `%` and `_` are searched as they are.
+**Search (brief 4.5):** the Search page (the magnifier in the left menu) follows the brief's hierarchy. Choosing
+an order lists every device of every panel in it with its values; the panel list then offers only that order's
+panels (a panel number means something only inside its order), and a device type narrows it further. A text box
+finds devices in every order by part of their serial number, ID number, MLFB or yellow label ("which panel holds
+...789012?"), from three characters on. The criteria live in the address, so the Back button returns to the same
+results and a search can be sent as a link; an order's page links to its search. Only decided values are
+searched, not readings nobody kept; the query is parameterised and `%` and `_` are searched as they are. The
+order list keeps its own simple filter.
 
 **Photos of another breaker:** a check no single field can make. Different ID numbers (or MLFBs) read on
 different photos mean a photo of another breaker probably got in; a warning names the photos, and removing the
@@ -232,7 +286,7 @@ The ID number (`OE/` + 12 digits), the order number (10 digits) and the yellow l
 the sample photos only. A value that doesn't match is not dropped: it goes to the user, who can still
 confirm it with a warning.
 
-## What's in the repository now
+## Repository layout
 
 ```
 .
@@ -265,13 +319,15 @@ confirm it with a warning.
 │       ├── api/        # the only code that talks to the backend; types generated from OpenAPI
 │       ├── session/    # demo sign-in
 │       ├── common/     # page header, status chips, theme switch, image loading, history
-│       ├── orders/     # order list, breaker search, order page, report menu
+│       ├── orders/     # order list, new order (read from a label photo), order page, search page, report menu
 │       └── devices/    # device page: photos, photo and crop viewers, fields and their review
-├── docs/               # architecture, reading and review, security, user guide
-├── experiments/        # OCR engine comparison, not used by the app
+├── docs/               # architecture, reading and review, security, user guide, test scenarios
+│   └── images/panel-labels/  # made-up panel labels to try "Read from photo"
+├── experiments/        # measurements and tools, not used by the running app
 │   ├── paddle/         # runs PaddleOCR on a folder of photos
 │   ├── easyocr/        # same for EasyOCR (separate env, both ship OpenCV)
-│   └── evaluation/     # field extraction rules, tests, scoring against hand-written labels
+│   ├── evaluation/     # scoring against hand-written labels: the engine comparison and the app's own reader
+│   └── samples/        # draws the made-up panel labels
 ├── .github/            # CI on every pull request, images and release on a version tag, Dependabot
 ├── docker-compose.yml  # PostgreSQL, a one-shot migration, the API, the worker and the screens, localhost only
 ├── Makefile            # shortcuts for running, local development, migrations and backups
@@ -309,6 +365,30 @@ day-to-day work use the local setup below.
 | `make audit` | Look for known vulnerabilities in the backend and frontend dependencies |
 
 Do not run `docker compose config` without `--quiet`: it prints the resolved file, passwords included.
+
+### Running the released images
+
+Every version tag builds both images in GitHub Actions and publishes them as
+`ghcr.io/<owner>/lv-backend:<version>` and `ghcr.io/<owner>/lv-frontend:<version>` (and `latest`). They are built
+from this repository only, so they hold no company photos and no passwords. To run them without building,
+`docker-compose.yml` expects them under the names it builds (`lv-backend:dev`, `lv-frontend:dev`):
+
+```bash
+# either pull them (needs read access to the packages: docker login ghcr.io)
+docker pull ghcr.io/<owner>/lv-backend:v0.13.0
+docker pull ghcr.io/<owner>/lv-frontend:v0.13.0
+# or load them from a saved file
+docker load -i lv-images-v0.13.0.tar.gz
+
+docker tag ghcr.io/<owner>/lv-backend:v0.13.0 lv-backend:dev
+docker tag ghcr.io/<owner>/lv-frontend:v0.13.0 lv-frontend:dev
+cp .env.example .env            # change the password in all three places
+docker compose up -d --no-build # then http://localhost:8080
+```
+
+The saved file is made with
+`docker save ghcr.io/<owner>/lv-backend:v0.13.0 ghcr.io/<owner>/lv-frontend:v0.13.0 | gzip > lv-images-v0.13.0.tar.gz`
+(about 0.7 GB). The backend image is `linux/amd64`, so on Apple Silicon it runs under Rosetta.
 
 ## Running locally
 
@@ -367,7 +447,8 @@ Interactive documentation is at `/docs`. Every change needs `Authorization: Demo
 |---|---|---|
 | GET | `/api/health` | Liveness check |
 | GET | `/api/me` | Who the sign-in header belongs to |
-| GET / POST | `/api/orders` | List orders with counts / create an order |
+| POST | `/api/panel-labels/read` | Read the order and panel number from a photo of a panel label (multipart `file`, optional `turn`); nothing is stored (`503 panel_label_reading_off` without OCR) |
+| GET / POST | `/api/orders` | List orders with counts / create an order, optionally with its first panel |
 | GET | `/api/orders/{order_no}` | One order with its panels, devices, fields and warnings |
 | GET | `/api/orders/{order_no}/history` | Who did what, newest first (`?device_id=` for one device) |
 | GET | `/api/devices?q=&order_no=&panel=&device_type=` | Devices with their values: by part of their ID, MLFB, serial number or yellow label in every order, or down one order, its panel and a device type |
@@ -443,7 +524,9 @@ cd ../evaluation && uv run pytest && uv run python evaluate.py
 
 ## Development
 
-- `main` always works. New work is done on `feature/*` branches and merged with a merge commit.
+- `main` always works and is protected: no direct pushes, every change comes through a pull request, the
+  backend, frontend and image checks must pass, and pull requests are squash-merged so `main` stays linear.
+  (The first versions were merged with merge commits.)
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
 - Versions are tagged and listed in [CHANGELOG.md](CHANGELOG.md).
 
