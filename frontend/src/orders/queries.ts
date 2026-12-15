@@ -65,6 +65,26 @@ export function useCreateOrder() {
 }
 
 /**
+ * Adds a panel to an order that is not on screen: from the new order form, when the order number of a label
+ * belongs to an order that exists already. The order is asked for first, so the change carries its current
+ * ETag like every other change.
+ */
+export function useAddPanelToOrder() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (panel: { orderNo: string; number: number; fromLabelPhoto: boolean }) => {
+      const current = await api.getOrder(panel.orderNo)
+      return api.addPanel(panel.orderNo, current.etag, panel.number, panel.fromLabelPhoto)
+    },
+    onSuccess: (changed) => {
+      queryClient.setQueryData<Versioned<Order>>(orderKeys.detail(changed.data.order_no), changed)
+      return queryClient.invalidateQueries({ queryKey: orderKeys.list() })
+    },
+  })
+}
+
+/**
  * Deletes the order on screen (with the ETag it was shown with) and forgets it. `onDeleted` leaves its page
  * first: forgotten while still shown, the order would be asked for again and answer 404.
  */

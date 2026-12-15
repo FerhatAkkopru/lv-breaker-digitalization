@@ -17,14 +17,15 @@ with their formats in the core (`domain/device_types.py`) and its reading rules 
 
 ### Order and panel number from the panel label (brief 3.1)
 
-When a person creates an order or adds a panel,
+When a person creates an order,
 **Read from photo** reads the order number and the panel number ("TEK H. PANO") from a photo of the panel
 label and fills in the form; the person checks the values and saves (`POST /api/panel-labels/read`). For the
 order number the value next to or under "ORDER NUMBER / SİPARİŞ" wins, then one starting with 7024, then the
 most confident; a value that is not 10 digits is not offered. A short panel number is read a second time on
 its own, cut from the end of its line, because OCR is less sure of one or two digits inside a longer line.
-A value that is not reliable is marked "check it against the label", and a label of another order gives a
-warning in the add-panel form. The label photo is not stored: it only fills a form, and the history notes
+A value that is not reliable is marked "check it against the label". When the order number belongs to an
+order that exists already, the label is of its next panel: the form offers to add that panel to the order
+instead of refusing a second order with the same number. Inside an order, a panel is added by its number. The label photo is not stored: it only fills a form, and the history notes
 that the number came from a label photo. The brief asks the developer to provide a sample label: made-up
 labels in the style of the brief's SIVACON S8 label are in `docs/images/panel-labels/`, drawn by
 `experiments/samples/make_panel_label.py --set` (one order with three panels, a fourth photographed sideways,
