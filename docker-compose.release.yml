@@ -1,0 +1,23 @@
+# Runs the images published on ghcr.io instead of building them here (see "Running the released images" in
+# the README). Used on top of docker-compose.yml:
+#
+#   make up-release                       latest
+#   LV_VERSION=v0.13.1 make up-release    one version
+#
+# The backend stays linux/amd64 (set in docker-compose.yml; PaddlePaddle has no Linux arm64 wheel), so on
+# Apple Silicon it runs under Rosetta. The frontend is published for amd64 and arm64.
+
+x-backend-release: &backend-release
+  image: ghcr.io/ferhatakkopru/lv-backend:${LV_VERSION:-latest}
+  pull_policy: missing
+
+services:
+  migrate:
+    <<: *backend-release
+  backend:
+    <<: *backend-release
+  worker:
+    <<: *backend-release
+  frontend:
+    image: ghcr.io/ferhatakkopru/lv-frontend:${LV_VERSION:-latest}
+    pull_policy: missing

@@ -36,10 +36,11 @@ jobs:
             ghcr.io/${{ env.OWNER }}/lv-backend:latest
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
-      - name: Frontend image
+      - name: Frontend image (amd64 and arm64, so it runs natively on Apple Silicon too)
         uses: docker/build-push-action@v6
         with:
           context: frontend
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ghcr.io/${{ env.OWNER }}/lv-frontend:${{ github.ref_name }}

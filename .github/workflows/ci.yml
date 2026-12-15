@@ -107,10 +107,11 @@ jobs:
           push: false
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
-      - name: Frontend image
+      - name: Frontend image (amd64 and arm64)
         uses: docker/build-push-action@v6
         with:
           context: frontend
+          platforms: linux/amd64,linux/arm64
           push: false
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
