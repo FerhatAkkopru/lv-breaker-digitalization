@@ -24,22 +24,6 @@ the [user guide](docs/user-guide.md) walks through the rest and [test scenarios]
 what to expect. If you received the ready-built images instead of building them, see
 [Running the released images](#running-the-released-images).
 
-## What the brief asks, and where it is
-
-| Brief | What the app does |
-|---|---|
-| 3.1 Order and panel number | Read from a photo of the panel label when an order or a panel is created; every device is stored under its order and panel. Sample labels: `docs/images/panel-labels/` |
-| 3.2 Circuit breaker | Yellow label, ID number, rated current (In), MLFB (3WA) and option codes; front and side photos are merged into one device |
-| 3.3 Current transformer | Ratio, serial number, yellow label; one record per transformer |
-| 3.4 Voltage transformer | Serial number (and the yellow label, when it is on the photo); one record per transformer |
-| 4.1 Upload | JPG, JPEG and PNG, several photos at once, each turned before upload if needed |
-| 4.2 AI image processing | PaddleOCR on the server, field rules per device type, a vision LLM's second opinion on doubtful fields |
-| 4.3 Check and approval | Every value is shown with the region it was read from; a person corrects, types or confirms it and approves the device. Doubtful values are never saved as certain |
-| 4.4 Order → Panel → Device type → Device | The data model and every screen follow this hierarchy |
-| 4.5 Search | Search page: choose an order, then one of its panels and a device type; or find a device in every order by part of its serial number, ID, MLFB or yellow label |
-| 4.6 Report | Excel and PDF per order, in the customer's own list format |
-| Outputs: documentation | This README and [`docs/`](docs/README.md) |
-
 ## Problem
 
 In the current quality control process, the serial numbers, technical specifications
