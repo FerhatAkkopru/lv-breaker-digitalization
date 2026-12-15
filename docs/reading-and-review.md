@@ -103,7 +103,7 @@ are a person's own words, not a reading, so they stay.
 ## The panel label
 
 A photo of the panel label (SIVACON: order number top left, *TEK H. PANO* the panel number) fills in the
-order and panel forms. The API reads it while the person waits, with the same rules for turning and
+new order form; when that order exists already, the form offers to add the label's panel to it. The API reads it while the person waits, with the same rules for turning and
 look-alike characters; the photo is not stored. Each number is either read surely (same threshold as device
 fields, nothing changed) or marked for the person to compare with the label. The order number must have 10
 digits; next to *ORDER NUMBER* / *SİPARİŞ* or starting with 7024 it wins over other 10-digit numbers. The

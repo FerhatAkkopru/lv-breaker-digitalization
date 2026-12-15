@@ -26,8 +26,10 @@ returns to the same results. The magnifier on an order's page opens it with that
 in the order number and the **First panel** from a photo of the panel label (a few seconds; the photo is not
 kept), so the order starts with the panel the label is on. A number read
 surely shows *Read from the label photo*; a doubtful one is marked in orange: compare it with the label before
-creating the order. **+ Panel** reads the panel number the same way, and warns when the label is of another
-order. The history notes a number kept as it was read.
+creating the order. When the order exists already (you read the label of its next panel), the form says so
+and offers **Add panel N to …** instead: the panel is added to that order and its page opens. With no panel
+number it offers **Open order …**. The history notes a number kept as it was read. On the order page,
+**+ Panel** adds a panel by its number.
 
 On the order page, the pen next to **+ Panel** corrects the customer or the cubicle type. The order number
 cannot change; an order created with a wrong number is deleted with the bin icon next to it and created again.

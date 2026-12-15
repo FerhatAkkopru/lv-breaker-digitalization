@@ -203,13 +203,12 @@ export default function OrderPage() {
             )}
             {addingPanel && (
               <AddPanelForm
-                orderNo={orderNo}
                 nextPanel={nextPanel}
                 busy={busy}
                 onCancel={() => setAddingPanel(false)}
-                onAdd={(number, fromLabelPhoto) => {
+                onAdd={(number) => {
                   changes.forEach((other) => other.reset())
-                  addPanel.mutate({ number, fromLabelPhoto }, { onSuccess: () => setAddingPanel(false) })
+                  addPanel.mutate({ number, fromLabelPhoto: false }, { onSuccess: () => setAddingPanel(false) })
                 }}
               />
             )}

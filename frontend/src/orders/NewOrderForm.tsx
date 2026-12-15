@@ -1,15 +1,21 @@
 import { useState, type FormEvent } from 'react'
-import { IxButton, IxInput, IxNumberInput } from '@siemens/ix-react'
+import { IxButton, IxInput, IxMessageBar, IxNumberInput } from '@siemens/ix-react'
 import type { LabelValue } from '../api/client'
 import ErrorBar from '../common/ErrorBar'
-import { useCreateOrder } from './queries'
+import { useAddPanelToOrder, useCreateOrder, useOrderList } from './queries'
 import ReadFromLabel from './ReadFromLabel'
 import { readNote } from './readNote'
 
 const ORDER_NO = /^\d{10}$/ // the backend checks this too; here it only gives early feedback
 
+/**
+ * A new order, typed or read from a panel label photo. When the order exists already (the label of its next
+ * panel was read, say), the form offers to add the label's panel to that order instead of failing.
+ */
 export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | null) => void }) {
   const createOrder = useCreateOrder()
+  const addPanel = useAddPanelToOrder()
+  const orders = useOrderList()
   const [orderNo, setOrderNo] = useState('')
   const [customer, setCustomer] = useState('')
   const [cubicleType, setCubicleType] = useState('')
@@ -22,10 +28,12 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
   const note = readNote(read, orderNo)
   const keptAsRead = read !== null && read.value === orderNo.trim()
   const panelNote = readNote(readPanel, firstPanel === undefined ? '' : String(firstPanel))
+  const panelKeptAsRead = readPanel !== null && readPanel.value === String(firstPanel)
+  const existing = orderNoOk ? orders.data?.find((order) => order.order_no === orderNo.trim()) : undefined
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!orderNoOk) return
+    if (!orderNoOk || existing) return
     createOrder.mutate(
       {
         order_no: orderNo.trim(),
@@ -33,9 +41,16 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
         cubicle_type: cubicleType.trim(),
         from_label_photo: keptAsRead,
         first_panel: firstPanel ?? null,
-        first_panel_from_label_photo: readPanel !== null && readPanel.value === String(firstPanel),
+        first_panel_from_label_photo: panelKeptAsRead,
       },
       { onSuccess: (created) => onDone(created.data.order_no) },
+    )
+  }
+
+  function addToExisting(orderNo: string, number: number) {
+    addPanel.mutate(
+      { orderNo, number, fromLabelPhoto: panelKeptAsRead },
+      { onSuccess: (changed) => onDone(changed.data.order_no) },
     )
   }
 
@@ -73,14 +88,38 @@ export default function NewOrderForm({ onDone }: { onDone: (orderNo: string | nu
           onValueChange={(event) => setFirstPanel(event.detail ?? undefined)}
         />
       </div>
-      <ErrorBar error={createOrder.error} />
+      {existing && (
+        <IxMessageBar type="information" persistent className="new-order__exists">
+          Order {existing.order_no} exists already.{' '}
+          {firstPanel === undefined
+            ? 'Open it, or change the order number.'
+            : `Add panel ${firstPanel} to it, or change the order number.`}
+        </IxMessageBar>
+      )}
+      <ErrorBar error={createOrder.error ?? addPanel.error} />
       <div className="inline-form__actions">
         <IxButton variant="subtle-primary" type="button" onClick={() => onDone(null)}>
           Cancel
         </IxButton>
-        <IxButton type="submit" disabled={!orderNoOk || createOrder.isPending}>
-          Create order
-        </IxButton>
+        {!existing && (
+          <IxButton type="submit" disabled={!orderNoOk || createOrder.isPending}>
+            Create order
+          </IxButton>
+        )}
+        {existing && firstPanel === undefined && (
+          <IxButton type="button" onClick={() => onDone(existing.order_no)}>
+            Open order {existing.order_no}
+          </IxButton>
+        )}
+        {existing && firstPanel !== undefined && (
+          <IxButton
+            type="button"
+            disabled={addPanel.isPending}
+            onClick={() => addToExisting(existing.order_no, firstPanel)}
+          >
+            Add panel {firstPanel} to {existing.order_no}
+          </IxButton>
+        )}
       </div>
     </form>
   )

@@ -39,8 +39,8 @@ Put a tick in the last column as you go, and note anything unexpected under the 
 | 2.8 | New order `1234567899`, then its bin icon; type `123` | **Delete order** stays off until the whole number is typed | |
 | 2.9 | Type `1234567899`, **Delete order** | Back on the order list, the order is gone | |
 | 2.10 | **New order** → **Read from photo** with `docs/images/sample-panel-label.jpg` | After a few seconds the order number is `7024012345`, *Read from the label photo*; history after creating: "…: number read from a photo of the panel label" | |
-| 2.11 | In that order **+ Panel** → **Read from photo**, same photo | Panel number `12`; if marked orange, check it against the photo; no warning about another order | |
-| 2.12 | In order `1234567890` **+ Panel** → **Read from photo**, same photo | Warning: the label is of order 7024012345 | |
+| 2.11 | **New order** → **Read from photo**, same photo again | "Order 7024012345 exists already"; instead of **Create order**: **Add panel 12 to 7024012345**, which adds panel 12 and opens the order | |
+| 2.12 | **New order**, type `7024012345` by hand, no first panel | "Order 7024012345 exists already"; **Open order 7024012345** opens it, no **Create order** | |
 | 2.13 | **Read from photo** with a photo of a breaker | "No order or panel number could be read"; the fields stay as they were | |
 
 One order with several panels, and several devices in one panel (brief 3.3 and 3.4: each device its own
@@ -50,9 +50,10 @@ record). The labels are in `docs/images/panel-labels/`, drawn with made-up value
 | # | Do | Expect | ✓ |
 |---|---|---|---|
 | 2.14 | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Create order** | Order number `7024012345` and **First panel** `1` filled in; the order opens with panel 1 | |
-| 2.15 | **+ Panel** → **Read from photo** with `7024012345-panel-2.jpg`, then `-3` | Panels 2 and 3; history: "added panel N: number read from a photo of the panel label" | |
-| 2.16 | **+ Panel** → **Read from photo** with `7024012345-panel-4-sideways.jpg` | Panel 4, read although the label lies on its side (it may take one more read, ~6–14 s) | |
-| 2.17 | **+ Panel** → **Read from photo** with `7024054321-panel-1.jpg` | Warning: the label is of order 7024054321; panel 1 is not added twice | |
+| 2.15 | **New order** → **Read from photo** with `7024012345-panel-2.jpg`, **Add panel 2 to 7024012345**; the same with `-3` | Panels 2 and 3 in the same order; history: "added panel N: number read from a photo of the panel label" | |
+| 2.16 | **New order** → **Read from photo** with `7024012345-panel-4-sideways.jpg`, **Add panel 4 to 7024012345** | Panel 4, read although the label lies on its side (it may take one more read, ~6–14 s) | |
+| 2.17 | **New order** → **Read from photo** with `7024054321-panel-1.jpg`, **Create order** | A new order 7024054321 with panel 1; order 7024012345 is not changed | |
+| 2.17b | **New order** → **Read from photo** with `7024012345-panel-1.jpg`, **Add panel 1 to 7024012345** | Refused: panel 1 exists already; nothing changes | |
 | 2.18 | Panel 1: **Add current transformer** twice and **Add voltage transformer** once; panel 2: **Add circuit breaker** twice | *Current transformer 1* and *2*, *Voltage transformer 1*, *Circuit breaker 1* and *2*: each with its own photos, values and approval | |
 | 2.19 | Report of the order (Excel and PDF) | Every device on its own line under its panel | |
 

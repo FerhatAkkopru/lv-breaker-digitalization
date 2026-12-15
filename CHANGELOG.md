@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning foll
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
+### Added
+- The new order form recognises an order that exists already: when the order number read from a label (or
+  typed) is taken, it offers **Add panel N to …** (or **Open order …** without a panel number) instead of the
+  "already exists" error. The panel is added with its history note of a label photo, and the order opens
+
+### Removed
+- **Read from photo** in the add-panel form: every label is read in the new order form, which adds the panel
+  to its order when the order exists
+
 ## [0.13.1] - 2026-12-15
 
 ### Added
