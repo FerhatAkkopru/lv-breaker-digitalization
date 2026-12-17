@@ -6,10 +6,13 @@
 #
 # The backend stays linux/amd64 (set in docker-compose.yml; PaddlePaddle has no Linux arm64 wheel), so on
 # Apple Silicon it runs under Rosetta. The frontend is published for amd64 and arm64.
+#
+# pull_policy: always asks ghcr.io on every start whether `latest` moved, and downloads only what changed;
+# with "missing", a computer that pulled `latest` once would keep running that old version.
 
 x-backend-release: &backend-release
   image: ghcr.io/ferhatakkopru/lv-backend:${LV_VERSION:-latest}
-  pull_policy: missing
+  pull_policy: always
 
 services:
   migrate:
@@ -20,4 +23,4 @@ services:
     <<: *backend-release
   frontend:
     image: ghcr.io/ferhatakkopru/lv-frontend:${LV_VERSION:-latest}
-    pull_policy: missing
+    pull_policy: always
